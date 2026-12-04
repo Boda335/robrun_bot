@@ -1,0 +1,4 @@
+{
+  "watch": ["src", "rob.js"],
+  "ignore": ["data/*", "*.sqlite", "*.json", "logs/*"]
+}

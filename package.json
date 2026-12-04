@@ -1,0 +1,46 @@
+{
+  "name": "robrun bot",
+  "version": "1.0.0",
+  "forgecordVersion": "1.3.0",
+  "description": "A Forgecord Discord bot",
+  "main": "rob.js",
+  "scripts": {
+    "dev": "nodemon rob.js",
+    "start": "node rob.js",
+    "test": "vitest run"
+  },
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "dependencies": {
+    "@logtail/node": "latest",
+    "@logtail/winston": "latest",
+    "ascii-table": "latest",
+    "boxen": "latest",
+    "chalk": "latest",
+    "concurrently": "latest",
+    "discord.js": "latest",
+    "dotenv": "latest",
+    "express": "latest",
+    "good.db": "latest",
+    "gradient-string": "latest",
+    "module-alias": "latest",
+    "ms": "latest",
+    "nodemon": "^3.1.14",
+    "systeminformation": "latest",
+    "winston": "latest",
+    "winston-daily-rotate-file": "latest"
+  },
+  "_moduleAliases": {
+    "@base": "src/Base",
+    "@src": "src",
+    "@functions": "src/functions",
+    "@events": "src/events",
+    "@handlers": "src/handlers",
+    "@settings": "settings",
+    "@database": "data"
+  },
+  "devDependencies": {
+    "vitest": "latest"
+  }
+}
