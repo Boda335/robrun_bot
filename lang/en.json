@@ -20,17 +20,17 @@
       "description": "Shows bot statistics"
     },
     "lang": {
-      "description": "Change your preferred language"
+      "description": "View the bot interface language"
     }
   },
   "help": {
     "aliases": "Aliases",
     "commands": "Commands",
-    "description": "**An advanced Music System with Audio Filtering, a unique Music Request System, and much more!**",
+    "description": "Browse command categories and see how to use RobRun.",
     "error": "An error occurred while executing the help command: {error}",
     "home": "Return to the main help menu",
     "noCommands": "No commands available for this category.",
-    "notYourInteraction": "Not Your Interaction !!",
+    "notYourInteraction": "This help menu belongs to another user.",
     "options": "Options",
     "selectCategory": "Select a category",
     "stats": "Stats",

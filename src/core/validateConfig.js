@@ -31,6 +31,11 @@ function validateConfig(config) {
     problems.push(`ID ("${config.ID}") doesn't look like a Discord application/client ID (expected a 15-25 digit snowflake).`);
   }
 
+  for (const name of ['TEAM_INFO_CHANNEL_ID', 'HOUSE_INFO_CHANNEL_ID', 'HOUSE_NOTIFICATION_CHANNEL_ID', 'PENALTY_NOTIFICATION_CHANNEL_ID']) {
+    const value = String(config[name] || '').trim();
+    if (value && !/^\d{15,25}$/.test(value)) problems.push(`${name} must be a valid 15-25 digit Discord channel ID when set.`);
+  }
+
   if (problems.length > 0) {
     throw new ConfigError(`Cannot start — invalid configuration:\n  - ${problems.join('\n  - ')}`);
   }

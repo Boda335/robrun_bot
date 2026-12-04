@@ -6,6 +6,14 @@ const { randomUUID } = require('node:crypto');
 const { GoodDB } = require('good.db');
 const { ROOT_DIR } = require('./paths');
 
+async function syncTeamSafely(client, number) {
+  try {
+    await require('./teamMessages').syncTeamMessage(client, number);
+  } catch (error) {
+    client.logger?.warn?.(`Team #${number} was saved, but its public message could not be synchronized:`, error);
+  }
+}
+
 const TEAM_TABLE = 'teams';
 const COUNTER_TABLE = 'teamCounters';
 const MAX_MEMBERS = 2;
@@ -117,10 +125,17 @@ function normalizeTeam(team, key) {
     laundering: numeric(team.laundering),
     penalties: numeric(team.penalties ?? team.plants),
     penaltyHistory: Array.isArray(team.penaltyHistory)
-      ? team.penaltyHistory.filter(entry => entry && typeof entry.description === 'string').map(entry => ({
+      ? team.penaltyHistory.filter(entry => entry && typeof entry.description === 'string').map((entry, index) => ({
+        ...entry,
+        id: String(entry.id || `legacy-${number}-${index + 1}`),
         description: entry.description,
-        addedBy: String(entry.addedBy || ''),
+        fineAmount: numeric(entry.fineAmount),
+        status: entry.status || (entry.addedBy ? 'LEGACY' : 'UNPAID'),
+        issuedBy: String(entry.issuedBy || entry.addedBy || ''),
         createdAt: entry.createdAt ? new Date(entry.createdAt) : new Date(0),
+        paidBy: entry.paidBy ? String(entry.paidBy) : null,
+        paidAt: entry.paidAt ? new Date(entry.paidAt) : null,
+        paymentHistory: Array.isArray(entry.paymentHistory) ? entry.paymentHistory : [],
       }))
       : [],
     xp: numeric(team.xp),
@@ -270,8 +285,8 @@ function validateTeam(team) {
   return team;
 }
 
-async function createTeam(client, { name, leaderId, createdBy }) {
-  return withTeamWriteLock(client, async () => {
+async function createTeam(client, { name, leaderId, createdBy, guildId }) {
+  const created = await withTeamWriteLock(client, async () => {
     const normalizedName = normalizeTeamName(name);
     const leader = assertId(leaderId, 'Leader');
     const creator = assertId(createdBy, 'Administrator');
@@ -293,6 +308,7 @@ async function createTeam(client, { name, leaderId, createdBy }) {
       penalties: 0,
       xp: 0,
       createdBy: creator,
+      ...(guildId ? { guildId: assertId(guildId, 'Server') } : {}),
       createdAt: new Date(),
     });
     const table = await getTable(client, TEAM_TABLE);
@@ -300,10 +316,12 @@ async function createTeam(client, { name, leaderId, createdBy }) {
     if (!saved) throw new Error('The team could not be saved. Please try again.');
     return team;
   });
+  await syncTeamSafely(client, created.number);
+  return created;
 }
 
 async function updateTeam(client, number, update) {
-  return withTeamWriteLock(client, async () => {
+  const updated = await withTeamWriteLock(client, async () => {
     const team = await getTeam(client, number);
     if (!team) throw new Error('That team no longer exists. Refresh the team list and try again.');
     const next = validateTeam(await update({ ...team, members: [...team.members] }));
@@ -312,11 +330,13 @@ async function updateTeam(client, number, update) {
     if (!saved) throw new Error('The team could not be updated. Please try again.');
     return next;
   });
+  await syncTeamSafely(client, updated.number);
+  return updated;
 }
 
 async function renameTeam(client, number, name) {
   const normalizedName = normalizeTeamName(name);
-  return withTeamWriteLock(client, async () => {
+  const renamed = await withTeamWriteLock(client, async () => {
     const allTeams = await listTeams(client);
     const current = allTeams.find(team => team.number === Number(number));
     if (!current) throw new Error('That team no longer exists. Refresh the team list and try again.');
@@ -329,31 +349,36 @@ async function renameTeam(client, number, name) {
     if (!saved) throw new Error('The team could not be renamed. Please try again.');
     return current;
   });
+  await syncTeamSafely(client, renamed.number);
+  return renamed;
 }
 
 async function addMembers(client, number, userIds) {
   if (!Array.isArray(userIds) || userIds.length < 1 || userIds.length > MAX_MEMBERS) {
-    throw new Error('يمكن إضافة عضو أو عضوين فقط في العملية الواحدة.');
+    throw new Error('Add one or two members per operation.');
   }
   const requestedIds = userIds.map(id => assertId(id, 'Member'));
-  if (new Set(requestedIds).size !== requestedIds.length) throw new Error('لا يمكن اختيار العضو نفسه أكثر من مرة.');
-  return withTeamWriteLock(client, async () => {
+  if (new Set(requestedIds).size !== requestedIds.length) throw new Error('The same member cannot be selected more than once.');
+  const updated = await withTeamWriteLock(client, async () => {
     const teams = await listTeams(client);
     const team = teams.find(item => item.number === Number(number));
     if (!team) throw new Error('That team no longer exists. Refresh the team list and try again.');
     for (const memberId of requestedIds) {
-      if (memberId === team.leaderId || team.members.includes(memberId)) throw new Error('أحد الأعضاء المختارين موجود بالفعل في هذا الفريق.');
+      if (memberId === team.leaderId || team.members.includes(memberId)) throw new Error('A selected user is already in this team.');
       if (teams.some(other => other.number !== team.number && (other.leaderId === memberId || other.members.includes(memberId)))) {
-        throw new Error('أحد الأعضاء المختارين ينتمي بالفعل إلى فريق آخر.');
+        throw new Error('A selected user already belongs to another team.');
       }
     }
-    if (team.members.length + requestedIds.length > MAX_MEMBERS) throw new Error('الفريق ممتلئ. الحد الأقصى عضوين إضافيين مع القائد.');
+    if (team.members.length + requestedIds.length > MAX_MEMBERS) throw new Error('This team is full. A team can have at most two additional members.');
     team.members.push(...requestedIds);
     validateTeam(team);
     const table = await getTable(client, TEAM_TABLE);
-    await table.set(String(team.number), team);
+    const saved = await table.set(String(team.number), team);
+    if (!saved) throw new Error('The team could not be updated. Please try again.');
     return team;
   });
+  await syncTeamSafely(client, updated.number);
+  return updated;
 }
 
 async function addMember(client, number, userId) {
@@ -381,15 +406,49 @@ async function changeLeader(client, number, userId) {
   });
 }
 
-async function recordPenalty(client, number, description, addedBy) {
+async function recordPenalty(client, number, description, fineAmount, addedBy) {
   const text = String(description || '').trim().replace(/\s+/g, ' ');
-  if (text.length < 3 || text.length > 500) throw new Error('اكتب وصفًا للمخالفة من 3 إلى 500 حرف.');
+  if (text.length < 3 || text.length > 500) throw new Error('Enter a violation description between 3 and 500 characters.');
+  const fine = Number(fineAmount);
+  if (!Number.isFinite(fine) || fine <= 0 || fine > Number.MAX_SAFE_INTEGER) throw new Error('Fine amount must be a positive number.');
   const actorId = assertId(addedBy, 'Administrator');
-  return updateTeam(client, number, team => {
+  const penaltyId = randomUUID();
+  const team = await updateTeam(client, number, team => {
     team.penaltyHistory = Array.isArray(team.penaltyHistory) ? team.penaltyHistory : [];
-    team.penaltyHistory.push({ description: text, addedBy: actorId, createdAt: new Date() });
+    team.penalties = Number(team.penalties || 0) + fine;
+    if (!Number.isFinite(team.penalties) || team.penalties > Number.MAX_SAFE_INTEGER) throw new Error('The team fine total is outside the supported range.');
+    team.penaltyHistory.push({
+      id: penaltyId,
+      teamNumber: Number(number),
+      description: text,
+      fineAmount: fine,
+      status: 'UNPAID',
+      issuedBy: actorId,
+      createdAt: new Date(),
+      paidBy: null,
+      paidAt: null,
+      paymentHistory: [],
+    });
     return team;
   });
+  return { team, penalty: team.penaltyHistory.find(item => item.id === penaltyId) };
+}
+
+async function markPenaltyPaid(client, number, penaltyId, paidBy) {
+  const actorId = assertId(paidBy, 'Administrator');
+  const team = await updateTeam(client, number, current => {
+    const penalty = (current.penaltyHistory || []).find(item => item.id === String(penaltyId));
+    if (!penalty) throw new Error('This penalty does not belong to the selected team.');
+    if (penalty.status !== 'UNPAID') throw new Error('This penalty is no longer unpaid.');
+    const paidAt = new Date();
+    penalty.status = 'PAID';
+    penalty.paidBy = actorId;
+    penalty.paidAt = paidAt;
+    penalty.paymentHistory = [...(penalty.paymentHistory || []), { paidBy: actorId, paidAt }];
+    current.penalties = Math.max(0, Number(current.penalties || 0) - Number(penalty.fineAmount || 0));
+    return current;
+  });
+  return { team, penalty: team.penaltyHistory.find(item => item.id === String(penaltyId)) };
 }
 
 async function updateFinancial(client, number, field, value) {
@@ -407,7 +466,7 @@ async function changeXp(client, number, amount, operation) {
     throw new Error('XP amount must be a positive number.');
   }
   if (!['add', 'remove'].includes(operation)) throw new Error('Unknown XP operation.');
-  return withTeamWriteLock(client, async () => {
+  const updated = await withTeamWriteLock(client, async () => {
     const teamNumber = Number(number);
     if (!Number.isSafeInteger(teamNumber) || teamNumber < 1) throw new Error('That team number is invalid.');
     const table = await getTable(client, TEAM_TABLE);
@@ -475,6 +534,8 @@ async function changeXp(client, number, amount, operation) {
     await table.set(key, updated);
     return updated;
   });
+  await syncTeamSafely(client, updated.number);
+  return updated;
 }
 
 module.exports = {
@@ -487,6 +548,7 @@ module.exports = {
   createTeam,
   getTeam,
   listTeams,
+  markPenaltyPaid,
   normalizeTeamName,
   removeMember,
   recordPenalty,

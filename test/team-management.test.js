@@ -5,8 +5,8 @@ const os = require('node:os');
 const path = require('node:path');
 const { Collection, ComponentType, MessageFlags } = require('discord.js');
 const { GoodDB, JSONDriver } = require('good.db');
-const { addMember, changeLeader, changeXp, createTeam, getTeam, listTeams, recordPenalty, removeMember, updateFinancial } = require('../src/core/teamManagement');
-const { hasAdminRole, leaderboardView, teamManagementView, teamPanel } = require('../src/core/teamViews');
+const { addMember, changeLeader, changeXp, createTeam, getTeam, listTeams, markPenaltyPaid, recordPenalty, removeMember, updateFinancial } = require('../src/core/teamManagement');
+const { hasAdminRole, leaderboardView, penaltyManagementView, teamManagementView, teamPanel } = require('../src/core/teamViews');
 const { teamPicker } = require('../src/core/teamViews');
 const teamPanelCommand = require('../src/Commands/misc/team-panel');
 const teamCommand = require('../src/Commands/misc/team');
@@ -49,9 +49,9 @@ describe('team management', () => {
     const team = await createTeam(client, { name: 'Wolves', leaderId: leaderA, createdBy: admin });
     await addMember(client, team.number, memberA);
     await addMember(client, team.number, memberB);
-    await expect(addMember(client, team.number, memberA)).rejects.toThrow(/موجود بالفعل/);
-    await expect(addMember(client, team.number, memberC)).rejects.toThrow(/ممتلئ/);
-    await expect(addMember(client, team.number, leaderA)).rejects.toThrow(/موجود بالفعل/);
+    await expect(addMember(client, team.number, memberA)).rejects.toThrow(/already in this team/i);
+    await expect(addMember(client, team.number, memberC)).rejects.toThrow(/full/i);
+    await expect(addMember(client, team.number, leaderA)).rejects.toThrow(/already in this team/i);
     const changed = await changeLeader(client, team.number, memberA);
     expect(changed.leaderId).toBe(memberA);
     expect(changed.members).toEqual([memberB, leaderA]);
@@ -67,15 +67,20 @@ describe('team management', () => {
     await updateFinancial(client, team.number, 'money', 1_500_000);
     await updateFinancial(client, team.number, 'laundering', 500_000);
     await expect(updateFinancial(client, team.number, 'penalties', -1)).rejects.toThrow();
-    const penalty = await recordPenalty(client, team.number, 'مخالفة اختبار واضحة', admin);
-    expect(penalty.penaltyHistory[0].description).toBe('مخالفة اختبار واضحة');
+    const penalty = await recordPenalty(client, team.number, 'Test violation', 750, admin);
+    expect(penalty.penalty.description).toBe('Test violation');
+    expect(penalty.penalty.fineAmount).toBe(750);
+    expect(penalty.team.penalties).toBe(750);
+    const paid = await markPenaltyPaid(client, team.number, penalty.penalty.id, admin);
+    expect(paid.penalty).toMatchObject({ status: 'PAID', paidBy: admin });
+    expect(paid.team.penalties).toBe(0);
     await changeXp(client, team.number, 15, 'add');
     expect((await changeXp(client, team.number, 4, 'remove')).xp).toBe(11);
     await expect(changeXp(client, team.number, 12, 'remove')).rejects.toThrow();
     expect((await getTeam(client, team.number)).money).toBe(1_500_000);
   });
 
-  it('shows V2 Arabic management, selection, and leaderboard views', async () => {
+  it('shows English V2 management, penalty, selection, and leaderboard views', async () => {
     client = await makeClient();
     const team = await createTeam(client, { name: 'Alpha', leaderId: leaderA, createdBy: admin });
     const view = teamManagementView(team).toJSON();
@@ -83,11 +88,12 @@ describe('team management', () => {
     expect(view.components[0].content).toContain(`<@${leaderA}>`);
     expect(teamPicker([team]).toJSON().components.some(component => component.type === ComponentType.ActionRow)).toBe(true);
     expect(leaderboardView([team]).toJSON().components[0].content).toContain('#1 Alpha');
-    expect(teamPanel().toJSON().components[1].components.map(button => button.label)).toEqual(['إنشاء فريق', 'إدارة فريق']);
+    expect(teamPanel().toJSON().components[1].components.map(button => button.label)).toEqual(['Create Team', 'Manage Teams']);
+    expect(penaltyManagementView({ ...team, penaltyHistory: [] }).toJSON().components[0].content).toContain('no unpaid penalties');
     const member = { roles: { cache: new Collection([[client.config.TEAM_ADMIN_ROLE_ID, {}]]) } };
     expect(hasAdminRole({ inGuild: () => true, member }, client)).toBe(true);
     expect(hasAdminRole({ inGuild: () => true, member: { roles: { cache: new Collection() } } }, client)).toBe(false);
-    expect(teamCommand.options.map(option => option.name)).toEqual(['info', 'leaderboard']);
+    expect(teamCommand.options.map(option => option.name)).toEqual(['leaderboard']);
   });
 
   it('posts the management panel as a V2 follow-up message', async () => {

@@ -39,7 +39,7 @@ module.exports = {
     if (interaction.isChatInputCommand()) {
       const cmd = client.commands.get(interaction.commandName);
       if (!cmd) {
-        await client.embed(interaction, `${emoji.ERROR} لم يتم العثور على الأمر \`${interaction.commandName}\`.`);
+        await client.embed(interaction, `${emoji.ERROR} Command \`${interaction.commandName}\` was not found.`);
         await ensureAcknowledged(client, interaction, `unknown command "${interaction.commandName}"`);
         return;
       }
@@ -63,7 +63,7 @@ module.exports = {
       if (cmd) {
         if (cmd.category === 'OWNER' && !client.config.Owners.includes(interaction.user.id)) {
           trace('permission validation failed: owner-only command');
-          await client.embed(interaction, 'هذا الأمر مخصص لمالكي البوت المحددين فقط.');
+          await client.embed(interaction, 'This command is restricted to configured bot owners.');
           return;
         }
         // dmonly=true / userInstall=true -> command must be run in a DM with the bot, never in a guild
@@ -71,28 +71,28 @@ module.exports = {
         const isDmOnly = cmd.dmonly || cmd.userInstall;
         if (isDmOnly && interaction.guild) {
           trace('permission validation failed: command is DM-only');
-          await client.embed(interaction, 'هذا الأمر متاح في الرسائل الخاصة فقط.');
+          await client.embed(interaction, 'This command is only available in direct messages.');
           return;
         } else if (!isDmOnly && !interaction.guild) {
           trace('permission validation failed: command is guild-only');
-          await client.embed(interaction, 'هذا الأمر متاح داخل الخادم فقط.');
+          await client.embed(interaction, 'This command is only available in a server.');
           return;
         } else if (interaction.guild && interaction.member && !interaction.member.permissions.has(cmd.userPermissions)) {
           trace('permission validation failed: invoking member lacks required permissions');
           const needPerms = getPermissionName(new PermissionsBitField(cmd.userPermissions).bitfield);
-          await client.embed(interaction, `**تحتاج إلى الصلاحيات التالية لاستخدام هذا الأمر:** ${needPerms.map(p => `\`${p}\``).join('، ')}`);
+          await client.embed(interaction, `**You need the following permissions to use this command:** ${needPerms.map(p => `\`${p}\``).join(', ')}`);
           return;
         } else if (interaction.guild && interaction.guild.members.me && !interaction.guild.members.me.permissions.has(cmd.botPermissions)) {
           trace('permission validation failed: bot lacks required permissions');
           const needPerms = getPermissionName(new PermissionsBitField(cmd.botPermissions).bitfield);
-          await client.embed(interaction, `**يحتاج البوت إلى الصلاحيات التالية:** ${needPerms.map(p => `\`${p}\``).join('، ')}`);
+          await client.embed(interaction, `**The bot needs the following permissions:** ${needPerms.map(p => `\`${p}\``).join(', ')}`);
           return;
         } else if (cooldown(interaction, cmd)) {
           const timeLeft = cooldown(interaction, cmd);
           if (timeLeft) {
             trace(`cooldown active (${timeLeft.toFixed(1)} seconds remaining)`);
             const timestamp = Math.floor(Date.now() / 1000 + timeLeft);
-            const replies = [`**يمكنك استخدام هذا الأمر مجددًا <t:${timestamp}:R>.**`];
+            const replies = [`**You can use this command again <t:${timestamp}:R>.**`];
 
             const randomReply = replies[Math.floor(Math.random() * replies.length)];
             return interaction.reply({

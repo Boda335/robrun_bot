@@ -74,7 +74,7 @@ describe('critical slash command panels', () => {
     const payload = set.mock.calls[0][0];
     expect(payload.map(command => command.name)).toEqual(['sell', 'house-panel', 'team']);
     expect(payload.find(command => command.name === 'sell').options.map(option => option.name)).toEqual(['panel']);
-    expect(payload.find(command => command.name === 'team').options.map(option => option.name)).toEqual(['info', 'leaderboard']);
+    expect(payload.find(command => command.name === 'team').options.map(option => option.name)).toEqual(['leaderboard']);
   });
 
   it('/sell panel routes the subcommand, acknowledges first, and sends a V2 follow-up', async () => {
@@ -119,12 +119,12 @@ describe('critical slash command panels', () => {
     expect(text).toContain('2. **#1 ألفا**');
   });
 
-  it('/team leaderboard returns an Arabic empty state when no teams exist', async () => {
+  it('/team leaderboard returns an English empty state when no teams exist', async () => {
     const client = makeClient();
     const { interaction, calls } = makeInteraction('leaderboard');
     await teamCommand.interactionExecute(client, interaction);
     const text = calls[2][1].components[0].toJSON().components[0].content;
-    expect(text).toContain('لم يتم إنشاء أي فريق بعد.');
+    expect(text).toContain('No teams have been created yet.');
     expect(calls[2][1].flags & MessageFlags.IsComponentsV2).toBeTruthy();
   });
 });

@@ -21,10 +21,10 @@ module.exports = {
     if (cmd.length === 0) {
       if (nprefix.includes(client.user.id)) {
         const panel = new ContainerBuilder().setAccentColor(0x5865f2)
-          .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## مرحبًا بك في ${client.user.username}\n\nبادئة الأوامر في **${message.guild.name}** هي \`${prefix}\`.\nللمساعدة، استخدم أمر المساعدة أو زر الدعم أدناه.`))
+          .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## Welcome to ${client.user.username}\n\nThe command prefix in **${message.guild.name}** is \`${prefix}\`.\nFor help, use the help command or one of the links below.`))
           .addActionRowComponents(new ActionRowBuilder().addComponents(
-            new ButtonBuilder().setURL(client.config.links.DiscordServer).setLabel('خادم الدعم').setStyle(ButtonStyle.Link),
-            new ButtonBuilder().setURL(client.config.links.Devloper).setLabel('المطوّر').setStyle(ButtonStyle.Link)
+            new ButtonBuilder().setURL(client.config.links.DiscordServer).setLabel('Support Server').setStyle(ButtonStyle.Link),
+            new ButtonBuilder().setURL(client.config.links.Devloper).setLabel('Developer').setStyle(ButtonStyle.Link)
           ));
         return message.channel.send({ components: [panel], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } });
       }
@@ -36,16 +36,16 @@ module.exports = {
     if (command.userPermissions && !message.member.permissions.has(PermissionsBitField.resolve(command.userPermissions))) {
       const needPerms = getPermissionName(new PermissionsBitField(command.userPermissions).bitfield);
 
-      return client.embed(message, `**تحتاج إلى الصلاحيات التالية لاستخدام هذا الأمر:** ${needPerms.map(perm => `\`${perm}\``).join('، ')}`);
+      return client.embed(message, `**You need the following permissions to use this command:** ${needPerms.map(perm => `\`${perm}\``).join(', ')}`);
     } else if (command.botPermissions && !message.guild.members.me.permissions.has(PermissionsBitField.resolve(command.botPermissions))) {
       const needPerms = getPermissionName(new PermissionsBitField(command.botPermissions).bitfield);
 
-      return client.embed(message, `**يحتاج البوت إلى الصلاحيات التالية لتشغيل الأمر \`${command.name}\`:** ${needPerms.map(perm => `\`${perm}\``).join('، ')}`);
+      return client.embed(message, `**The bot needs the following permissions to run \`${command.name}\`:** ${needPerms.map(perm => `\`${perm}\``).join(', ')}`);
     } else if (cooldown(message, command)) {
       const timeLeft = cooldown(message, command);
       if (timeLeft) {
         const timestamp = Math.floor(Date.now() / 1000 + timeLeft);
-        const replies = [`**يمكنك استخدام هذا الأمر مجددًا <t:${timestamp}:R>.**`];
+        const replies = [`**You can use this command again <t:${timestamp}:R>.**`];
 
         const randomReply = replies[Math.floor(Math.random() * replies.length)];
         return message.reply({ content: randomReply }).then(msg => {
@@ -56,7 +56,7 @@ module.exports = {
       }
     }
     if (command.category === 'OWNER' && !client.config.Owners.includes(message.author.id)) {
-      return client.embed(message, 'هذا الأمر مخصص لمالكي البوت المحددين فقط.');
+      return client.embed(message, 'This command is restricted to configured bot owners.');
     } else {
       await client.errorHandler.safeExecute(() => command.msgExecute(client, message, args, nprefix), {
         kind: 'command',

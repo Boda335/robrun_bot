@@ -21,11 +21,22 @@ function makeClient(ownerId, house) {
     return true;
   });
 
+  const channel = {
+    id: '100000000000000101',
+    guildId: '100000000000000102',
+    isTextBased: () => true,
+    permissionsFor: () => ({ has: () => true }),
+    messages: { fetch: async () => null },
+    send: vi.fn(async payload => ({ id: `100000000000000103`, channelId: channel.id, guildId: channel.guildId, author: { id: '100000000000000104' }, payload, delete: vi.fn() })),
+  };
   return {
     records,
     set,
     client: {
       table: () => ({ get: async key => records.get(key), set }),
+      config: { HOUSE_INFO_CHANNEL_ID: channel.id },
+      user: { id: '100000000000000104' },
+      channels: { fetch: async () => channel },
       logger: { error: vi.fn(), warn: vi.fn() },
     },
   };
@@ -37,6 +48,8 @@ function makeEditInteraction(ownerId, values, attachment = null) {
   return {
     interaction: {
       user: { id: ownerId },
+      guildId: '100000000000000102',
+      guild: { members: { me: {} } },
       deferReply: async options => { deferOptions = options; },
       editReply: async payload => { editPayload = payload; },
       fields: {
@@ -166,6 +179,6 @@ describe('house_edit_submit', () => {
 
     expect(db.records.get(id).screenshot).toBeNull();
     await expect(fs.access(absolutePath)).rejects.toThrow();
-    expect(reply.content).toContain('تم حذف الصورة');
+    expect(reply.content).toContain('The screenshot was removed');
   });
 });

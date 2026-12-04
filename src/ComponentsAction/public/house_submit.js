@@ -5,7 +5,7 @@ const { acquireHouseLock, downloadScreenshot, removeScreenshot, sendHouseNotific
 
 function requiredValue(interaction, customId, label) {
   const value = interaction.fields.getTextInputValue(customId).trim();
-  if (!value) throw new Error(`حقل ${label} مطلوب.`);
+  if (!value) throw new Error(`This field is required: ${label} | هذا الحقل مطلوب: ${label}.`);
   return value;
 }
 
@@ -21,14 +21,14 @@ module.exports = {
 
     const releaseLock = acquireHouseLock(ownerId);
     if (!releaseLock) {
-      return interaction.editReply({ content: 'جارٍ معالجة تسجيل منزلك بالفعل. انتظر قليلًا.' });
+      return interaction.editReply({ content: 'Your house registration is already being processed | جارٍ معالجة تسجيل منزلك. Please wait | يرجى الانتظار.' });
     }
 
     let screenshotPath = null;
     try {
       const houses = client.table('houses');
       if (await houses.has(ownerId)) {
-        return interaction.editReply({ content: 'لديك منزل مسجل بالفعل. يُسمح بتسجيل منزل واحد لكل عضو.' });
+        return interaction.editReply({ content: 'You already have a registered house. Each member may register one house | لديك منزل مسجل بالفعل. يُسمح لكل عضو بتسجيل منزل واحد.' });
       }
 
       const district = requiredValue(interaction, 'house_district', 'المنطقة');
@@ -36,7 +36,7 @@ module.exports = {
       const settlementNumberInput = requiredValue(interaction, 'house_settlement_number', 'رقم السيتلمنت');
       const settlementNumber = Number(settlementNumberInput);
       if (!Number.isSafeInteger(settlementNumber) || settlementNumber < 0) {
-        return interaction.editReply({ content: 'يجب أن يكون رقم السيتلمنت عددًا صحيحًا غير سالب.' });
+        return interaction.editReply({ content: 'Settlement Number must be a non-negative integer | يجب أن يكون رقم السيتلمنت عددًا صحيحًا غير سالب.' });
       }
       const location = requiredValue(interaction, 'house_location', 'الموقع');
       const uploads = interaction.fields.getUploadedFiles('house_screenshot');
@@ -45,6 +45,7 @@ module.exports = {
       screenshotPath = await downloadScreenshot(screenshot, ownerId);
       const house = {
         ownerId,
+        guildId: interaction.guildId,
         district,
         settlementName,
         settlementNumber,
@@ -58,20 +59,26 @@ module.exports = {
       if (await houses.has(ownerId)) {
         await removeScreenshot(screenshotPath);
         screenshotPath = null;
-        return interaction.editReply({ content: 'لديك منزل مسجل بالفعل. يُسمح بتسجيل منزل واحد لكل عضو.' });
+        return interaction.editReply({ content: 'You already have a registered house. Each member may register one house | لديك منزل مسجل بالفعل. يُسمح لكل عضو بتسجيل منزل واحد.' });
       }
       const saved = await houses.set(ownerId, house);
-      if (!saved) throw new Error('تعذر حفظ بيانات المنزل. حاول مرة أخرى لاحقًا.');
+      if (!saved) throw new Error('Could not save the house information | تعذر حفظ بيانات المنزل. حاول مرة أخرى لاحقًا.');
       screenshotPath = null;
 
-      let notice = 'تم تسجيل منزلك بنجاح.';
+      let notice = 'Your house was registered successfully | تم تسجيل منزلك بنجاح.';
       try { await sendHouseNotification(client, interaction, house); }
-      catch (error) { client.logger.error('House notification failed after registration:', error.message); notice += ' تعذر إرسال إشعار التسجيل للمشرفين.'; }
+      catch (error) {
+        client.logger.error('House information message failed after registration:', error);
+        notice += '\n\nThe house record was saved, but its public information message could not be posted. It will be retried after restart | تم حفظ سجل المنزل، لكن تعذر نشر رسالة معلوماته. ستتم إعادة المحاولة بعد إعادة التشغيل.';
+      }
       return interaction.editReply({ content: notice });
     } catch (error) {
       await removeScreenshot(screenshotPath).catch(cleanupError => client.logger.warn('Could not remove uncommitted house screenshot:', cleanupError));
       client.logger.error('House registration failed:', error);
-      return interaction.editReply({ content: error.message || 'تعذر تسجيل المنزل الآن. حاول مرة أخرى لاحقًا.' });
+      const message = error.message?.includes(' | ')
+        ? error.message
+        : 'House registration failed. Check the information and try again | تعذر تسجيل المنزل. تحقق من البيانات وحاول مرة أخرى.';
+      return interaction.editReply({ content: message });
     } finally {
       releaseLock();
     }

@@ -7,9 +7,9 @@ describe('shared amount formatting', () => {
     ['500', 500], ['20k', 20_000], ['500m', 500_000_000], ['1.5m', 1_500_000], ['1,250', 1250],
   ])('parses %s', (text, expected) => expect(parseAmount(text)).toBe(expected));
   it.each(['', 'abc', '-1m', '2x', '1.2.3m', '1e3', '1,2,3'])('rejects malformed amount %s', text => expect(() => parseAmount(text)).toThrow());
-  it('formats amounts with Arabic units', () => {
-    expect(formatAmount(500_000)).toBe('500 ألف');
-    expect(formatAmount(1_500_000)).toBe('1.5 مليون');
+  it('formats amounts with English units by default', () => {
+    expect(formatAmount(500_000)).toBe('500 k');
+    expect(formatAmount(1_500_000)).toBe('1.5 m');
   });
 });
 
@@ -26,7 +26,7 @@ describe('shared selling time parser', () => {
     expect(parsed.relative).toBe(false);
   });
   it('rejects past clock times and malformed expressions', () => {
-    expect(() => parseScheduledTime('7am', now, 'UTC')).toThrow(/مضى/);
+    expect(() => parseScheduledTime('7am', now, 'UTC')).toThrow(/already passed/i);
     expect(() => parseScheduledTime('25pm', now, 'UTC')).toThrow();
     expect(() => parseScheduledTime('0m', now, 'UTC')).toThrow();
   });
