@@ -5,7 +5,7 @@ const { sendPanelFollowUp } = require('../../core/interactionResponses');
 
 module.exports = {
   name: 'team-panel',
-  description: 'نشر لوحة إدارة الفرق',
+  description: 'Post the Team Management panel',
   cooldown: 3,
   category: 'misc',
   botPermissions: ['SendMessages'],
@@ -16,6 +16,6 @@ module.exports = {
 
   async interactionExecute(_client, interaction) {
     await interaction.deferReply();
-    await sendPanelFollowUp(interaction, v2Reply(teamPanel()), 'جارٍ تجهيز لوحة إدارة الفرق.').then(() => interaction.deleteReply().catch(() => {}));
+    await sendPanelFollowUp(interaction, v2Reply(teamPanel()), 'Preparing the Team Management panel.').then(() => interaction.deleteReply().catch(() => {}));
   },
 };

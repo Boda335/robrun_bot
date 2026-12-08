@@ -2,7 +2,7 @@
 
 const { ContainerBuilder, MessageFlags, TextDisplayBuilder } = require('discord.js');
 
-const ERROR_TEXT = 'حدث خطأ أثناء تنفيذ العملية\n\nحاول مرة أخرى، وإذا استمرت المشكلة تواصل مع الإدارة.';
+const ERROR_TEXT = 'An error occurred while processing this request.\n\nPlease try again. If the issue continues, contact an administrator.';
 
 function isAcknowledged(interaction) {
   return Boolean(interaction?.deferred || interaction?.replied);
@@ -10,7 +10,7 @@ function isAcknowledged(interaction) {
 
 function errorPayload(ephemeral = true) {
   const container = new ContainerBuilder().setAccentColor(0xed4245)
-    .addTextDisplayComponents(new TextDisplayBuilder().setContent(`# تعذر إكمال الطلب\n\n${ERROR_TEXT}`));
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent(`# Request Failed\n\n${ERROR_TEXT}`));
   return {
     components: [container],
     flags: MessageFlags.IsComponentsV2 | (ephemeral ? MessageFlags.Ephemeral : 0),
@@ -43,7 +43,7 @@ async function sendEphemeralError(interaction) {
  * edit of @original for compatibility, so deleting @original would delete the
  * panel itself.
  */
-async function sendPanelFollowUp(interaction, payload, confirmation = 'تم استلام طلبك، جارٍ تجهيز اللوحة.') {
+async function sendPanelFollowUp(interaction, payload, confirmation = 'Request received. Preparing the panel.') {
   if (!isAcknowledged(interaction)) {
     throw new Error('A panel follow-up requires an acknowledged interaction.');
   }

@@ -1,75 +1,75 @@
 {
   "langConfig": {
-    "name": "Français",
-    "flag": "🇫🇷",
-    "short": "fr"
+    "name": "English",
+    "flag": "🇬🇧",
+    "short": "en"
   },
   "commands": {
     "refrish": {
-      "description": "Recharger les commandes, événements et composants sans redémarrer le bot",
-      "commands": "Recharger les commandes",
-      "all": "Tout recharger"
+      "description": "Reload commands, events, and components without restarting the bot",
+      "commands": "Reload commands",
+      "all": "Reload everything"
     },
     "help": {
-      "description": "Obtenir de l’aide sur les commandes du bot"
+      "description": "Get help with the bot commands"
     },
     "ping": {
-      "description": "Tester la latence du bot"
+      "description": "Ping the bot and get the current latency"
     },
     "botinfo": {
-      "description": "Afficher les statistiques du bot"
+      "description": "Shows bot statistics"
     },
     "lang": {
-      "description": "Changer votre langue préférée"
+      "description": "Change your preferred language"
     }
   },
   "help": {
-    "aliases": "Alias",
-    "commands": "Commandes",
-    "description": "**Un système musical avancé avec filtres audio, un système de demandes musicales unique et bien plus encore !**",
-    "error": "Une erreur est survenue pendant la commande d’aide : {error}",
-    "home": "Retour au menu d’aide principal",
-    "noCommands": "Aucune commande disponible pour cette catégorie.",
-    "notYourInteraction": "Cette interaction ne vous appartient pas !",
+    "aliases": "Aliases",
+    "commands": "Commands",
+    "description": "**An advanced Music System with Audio Filtering, a unique Music Request System, and much more!**",
+    "error": "An error occurred while executing the help command: {error}",
+    "home": "Return to the main help menu",
+    "noCommands": "No commands available for this category.",
+    "notYourInteraction": "Not Your Interaction !!",
     "options": "Options",
-    "selectCategory": "Sélectionnez une catégorie",
-    "stats": "Statistiques",
-    "statsValue": "> **:gear: `{commands}` commandes\\n:file_folder: `{guilds}` serveurs\\n⌚️ {uptime} Temps de fonctionnement\\n🏓 `{ping}` Latence\\nDéveloppé par [`Nexus Studio`](https://discord.gg/rMr5YdvYvP)**",
-    "viewCategory": "Voir les commandes de la catégorie {category}"
+    "selectCategory": "Select a category",
+    "stats": "Stats",
+    "statsValue": "> **:gear: `{commands}` Commands\\n:file_folder: `{guilds}` Guilds\\n⌚️ {uptime} Uptime\\n🏓 `{ping}` Ping\\nMade by [`Nexus Studio`](https://discord.gg/rMr5YdvYvP)**",
+    "viewCategory": "View commands in the {category} category"
   },
   "stats": {
-    "arch": "🛠 Architecture",
-    "channels": "📁 Salons",
+    "arch": "🛠 Arch",
+    "channels": "📁 Channels",
     "cpu": "⚙ CPU",
-    "cpuUsage": "🖥 Utilisation CPU",
+    "cpuUsage": "🖥 CPU Usage",
     "discordjs": "👾 Discord.JS",
-    "footer": "Propulsé par {bot}",
-    "memory": "⏳ Utilisation mémoire",
+    "footer": "Powered by {bot}",
+    "memory": "⏳ Memory Usage",
     "node": "🤖 Node",
-    "ping": "🏓 Latence",
-    "platform": "💻 Plateforme",
-    "requestedBy": "🙋 Demandé par",
-    "servers": "🌍 Serveurs",
-    "title": "🚀 Statistiques du bot en direct",
-    "unavailable": "🙄 Impossible de récupérer les statistiques du bot pour le moment.",
-    "uptime": "⌚ Temps de fonctionnement",
-    "users": "👥 Utilisateurs totaux",
-    "version": "📌 Version du bot"
+    "ping": "🏓 Ping",
+    "platform": "💻 Platform",
+    "requestedBy": "🙋 Requested By",
+    "servers": "🌍 Servers",
+    "title": "🚀 Bot Live Statistics",
+    "unavailable": "🙄 Unable to fetch bot statistics at the moment.",
+    "uptime": "⌚ Uptime",
+    "users": "👥 Total Users",
+    "version": "📌 Bot Version"
   },
   "ping": {
     "pong": ":ping_pong: **Pong {ping} ms**"
   },
   "reload": {
-    "done": "COMMANDES : {commandsLoaded} chargées, {commandsFailed} échouées\\nCOMPOSANTS : {componentsLoaded} chargés, {componentsFailed} échoués\\nFONCTIONS : {functionsLoaded} chargées, {functionsFailed} échouées",
-    "error": "Une erreur est survenue lors du rechargement : {error}"
+    "done": "DONE Commands: {commandsLoaded} loaded, {commandsFailed} failed\\nDONE Components: {componentsLoaded} loaded, {componentsFailed} failed\\nDONE Functions: {functionsLoaded} loaded, {functionsFailed} failed",
+    "error": "An error occurred while reloading: {error}"
   },
   "lang": {
-    "title": "Paramètres de langue",
-    "description": "Choisissez la langue utilisée par les réponses du bot.",
-    "current": "Langue actuelle : {language}",
-    "changed": "Votre langue a été changée en {language}.",
-    "invalid": "Langue invalide. Choisissez parmi : {languages}.",
-    "choose": "Choisissez une langue",
-    "available": "Langues disponibles"
+    "title": "Language Settings",
+    "description": "Choose the language you want to use for bot responses.",
+    "current": "Current language: {language}",
+    "changed": "Your language has been changed to {language}.",
+    "invalid": "Invalid language. Please choose one of: {languages}.",
+    "choose": "Choose a language",
+    "available": "Available languages"
   }
 }

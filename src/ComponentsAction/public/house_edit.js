@@ -33,25 +33,25 @@ module.exports = {
       const house = await houses.get(interaction.user.id);
       if (!house) {
         return interaction.reply({
-          content: 'يجب تسجيل منزلك أولًا قبل تعديله.',
+          content: 'يجب تسجيل منزلك أولًا قبل تعديله | Register your house before editing it.',
           flags: MessageFlags.Ephemeral,
         });
       }
 
       const screenshotDescription = house.screenshot
-        ? 'ارفع صورة بديلة أو اترك الحقل فارغًا للاحتفاظ بالصورة الحالية.'
-        : 'اختياري. ارفع صورة PNG أو JPG أو GIF أو WebP (بحد أقصى 8 ميجابايت).';
+        ? 'ارفع صورة بديلة أو اترك الحقل فارغًا للاحتفاظ بالصورة الحالية | Upload a replacement image or leave this field empty to keep the current image.'
+        : 'اختياري. ارفع صورة PNG أو JPG أو GIF أو WebP (بحد أقصى 8 ميجابايت) | Optional. Upload a PNG, JPG, GIF, or WebP image (up to 8 MB).';
 
       const modal = new ModalBuilder()
         .setCustomId('house_edit_submit')
-        .setTitle('تعديل منزلك')
+        .setTitle('تعديل منزلك | Edit Your House')
         .addLabelComponents(
-          textField('المنطقة', 'house_edit_district', house.district),
-          textField('اسم السيتلمنت', 'house_edit_settlement_name', house.settlementName),
-          textField('رقم السيتلمنت', 'house_edit_settlement_number', house.settlementNumber, 20),
-          textField('الموقع أو الإحداثيات', 'house_edit_location', house.location, 200),
+          textField('المنطقة | District', 'house_edit_district', house.district),
+          textField('اسم الكومباوند | Settlement Name', 'house_edit_settlement_name', house.settlementName),
+          textField('رقم الوحدة | Settlement Number', 'house_edit_settlement_number', house.settlementNumber, 20),
+          textField('الموقع | Location', 'house_edit_location', house.location, 200),
           new LabelBuilder()
-            .setLabel('الصورة (اختيارية)')
+            .setLabel('رفع صورة (اختياري) | Screenshot (Optional)')
             .setDescription(screenshotDescription)
             .setFileUploadComponent(new FileUploadBuilder()
               .setCustomId('house_edit_screenshot')
@@ -66,7 +66,7 @@ module.exports = {
       client.logger.error('Could not open house edit modal:', error);
       if (!interaction.replied && !interaction.deferred) {
         await interaction.reply({
-          content: 'تعذر تحميل بيانات منزلك. حاول مرة أخرى لاحقًا.',
+          content: 'تعذر تحميل بيانات منزلك. حاول مرة أخرى لاحقًا | Could not load your house information. Please try again later.',
           flags: MessageFlags.Ephemeral,
         });
       }

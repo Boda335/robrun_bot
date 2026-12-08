@@ -105,8 +105,8 @@ describe('critical slash command panels', () => {
 
   it('/team leaderboard fetches teams, sorts by XP, and sends a V2 panel', async () => {
     const teams = [
-      { number: 1, name: 'ألفا', leaderId: '111111111111111111', members: [], xp: 5 },
-      { number: 2, name: 'بيتا', leaderId: '111111111111111112', members: [], xp: 20 },
+      { number: 1, name: 'Alpha', leaderId: '111111111111111111', members: [], xp: 5 },
+      { number: 2, name: 'Beta', leaderId: '111111111111111112', members: [], xp: 20 },
     ];
     const client = makeClient({ teams });
     const { interaction, calls } = makeInteraction('leaderboard');
@@ -114,17 +114,17 @@ describe('critical slash command panels', () => {
     expect(calls.map(([name]) => name)).toEqual(['deferReply', 'editReply', 'followUp']);
     expect(calls[2][1].flags & MessageFlags.IsComponentsV2).toBeTruthy();
     const text = calls[2][1].components[0].toJSON().components[0].content;
-    expect(text.indexOf('بيتا')).toBeLessThan(text.indexOf('ألفا'));
-    expect(text).toContain('1. **#2 بيتا**');
-    expect(text).toContain('2. **#1 ألفا**');
+    expect(text.indexOf('Beta')).toBeLessThan(text.indexOf('Alpha'));
+    expect(text).toContain('1. **#2 Beta**');
+    expect(text).toContain('2. **#1 Alpha**');
   });
 
-  it('/team leaderboard returns an Arabic empty state when no teams exist', async () => {
+  it('/team leaderboard returns an English empty state when no teams exist', async () => {
     const client = makeClient();
     const { interaction, calls } = makeInteraction('leaderboard');
     await teamCommand.interactionExecute(client, interaction);
     const text = calls[2][1].components[0].toJSON().components[0].content;
-    expect(text).toContain('لم يتم إنشاء أي فريق بعد.');
+    expect(text).toContain('No teams have been created yet.');
     expect(calls[2][1].flags & MessageFlags.IsComponentsV2).toBeTruthy();
   });
 });

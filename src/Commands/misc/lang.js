@@ -19,20 +19,20 @@ function textPanel(text, color = 0x5865f2) {
 
 module.exports = {
   name: 'lang',
-  description: 'تغيير اللغة المفضلة',
+  description: 'Change your preferred language',
   cooldown: 3,
   category: 'misc',
   botPermissions: ['SendMessages'],
   userPermissions: ['SendMessages'],
   options: [],
   type: ApplicationCommandType.ChatInput,
-  command: { enabled: true, aliases: ['language'], minArgsCount: 0 },
-  slashCommand: { enabled: true, ephemeral: true },
+  command: { enabled: false, aliases: ['language'], minArgsCount: 0 },
+  slashCommand: { enabled: false, ephemeral: true },
 
   async change(client, userId, requested) {
     const current = await i18nManager.getForUser(userId);
     const info = i18nManager.getAvailableLanguages().find(item => item.lang === requested);
-    if (!info) return current.t('lang.invalid', { languages: i18nManager.getAvailableLanguages().map(item => `${item.flag} ${item.short}`).join('، ') });
+    if (!info) return current.t('lang.invalid', { languages: i18nManager.getAvailableLanguages().map(item => `${item.flag} ${item.short}`).join(' , ') });
     await i18nManager.setUserLanguage(userId, requested);
     return i18nManager.get(requested).t('lang.changed', { language: `${info.flag} ${info.name}` });
   },
@@ -49,14 +49,14 @@ module.exports = {
   async interactionExecute(client, interaction) {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const i18n = await i18nManager.getForUser(interaction.user.id);
-    await sendPanelFollowUp(interaction, { components: [languagePanel(interaction.user.id, i18n)], flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral, allowedMentions: { parse: [] } }, 'جارٍ تجهيز إعدادات اللغة.');
+    await sendPanelFollowUp(interaction, { components: [languagePanel(interaction.user.id, i18n)], flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral, allowedMentions: { parse: [] } }, 'Preparing language settings.');
   },
 
   async componentExecute(client, interaction) {
     const [, ownerId] = String(interaction.customId).split(':');
-    if (interaction.user.id !== ownerId) return interaction.reply({ content: 'هذه القائمة ليست مخصصة لك.', flags: MessageFlags.Ephemeral });
+    if (interaction.user.id !== ownerId) return interaction.reply({ content: 'This menu is not for you.', flags: MessageFlags.Ephemeral });
     const content = await module.exports.change(client, ownerId, interaction.values[0]);
-    await interaction.update({ components: [textPanel(`# إعدادات اللغة\n\n${content}`, 0x57f287)], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } });
+    await interaction.update({ components: [textPanel(`# Language Settings\n\n${content}`, 0x57f287)], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } });
   },
 
   autocompleteExecute: () => {},

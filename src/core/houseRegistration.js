@@ -26,17 +26,17 @@ const IMAGE_TYPES = new Map([
 async function downloadScreenshot(attachment, ownerId) {
   if (!attachment) return null;
   if (!IMAGE_TYPES.has(attachment.contentType)) {
-    throw new Error('ارفع صورة بصيغة PNG أو JPG أو GIF أو WebP.');
+    throw new Error('ارفع صورة بصيغة PNG أو JPG أو GIF أو WebP | Upload a PNG, JPG, GIF, or WebP image.');
   }
   if (!Number.isFinite(attachment.size) || attachment.size <= 0 || attachment.size > MAX_SCREENSHOT_SIZE) {
-    throw new Error('يجب ألا يتجاوز حجم الصورة 8 ميجابايت.');
+    throw new Error('يجب ألا يتجاوز حجم الصورة 8 ميجابايت | Image size must not exceed 8 MB.');
   }
 
   const response = await fetch(attachment.url, { signal: AbortSignal.timeout(15000) });
-  if (!response.ok || !response.body) throw new Error('تعذر تنزيل الصورة. حاول مرة أخرى.');
+  if (!response.ok || !response.body) throw new Error('تعذر تنزيل الصورة. حاول مرة أخرى | Could not download the image. Please try again.');
 
   const declaredType = response.headers.get('content-type')?.split(';')[0].toLowerCase();
-  if (declaredType !== attachment.contentType) throw new Error('نوع الصورة المرفوعة غير صالح.');
+  if (declaredType !== attachment.contentType) throw new Error('نوع الصورة المرفوعة غير صالح | The uploaded image type is invalid.');
 
   const reader = response.body.getReader();
   const chunks = [];
@@ -48,7 +48,7 @@ async function downloadScreenshot(attachment, ownerId) {
       totalSize += value.byteLength;
       if (totalSize > MAX_SCREENSHOT_SIZE) {
         await reader.cancel();
-        throw new Error('يجب ألا يتجاوز حجم الصورة 8 ميجابايت.');
+        throw new Error('يجب ألا يتجاوز حجم الصورة 8 ميجابايت | Image size must not exceed 8 MB.');
       }
       chunks.push(Buffer.from(value));
     }
@@ -58,7 +58,7 @@ async function downloadScreenshot(attachment, ownerId) {
 
   const image = Buffer.concat(chunks, totalSize);
   const type = IMAGE_TYPES.get(attachment.contentType);
-  if (!type.signature(image)) throw new Error('الملف المرفوع ليس صورة صالحة.');
+  if (!type.signature(image)) throw new Error('الملف المرفوع ليس صورة صالحة | The uploaded file is not a valid image.');
 
   await fs.mkdir(SCREENSHOT_DIR, { recursive: true });
   const filename = `${ownerId}-${attachment.id}.${type.extension}`;
@@ -90,8 +90,8 @@ function houseMessageView(house, image) {
     `# معلومات المنزل | House Information\n\n` +
     `**المالك | Owner:** <@${house.ownerId}>\n` +
     `**المنطقة | District:** ${house.district}\n` +
-    `**اسم السيتلمنت | Settlement Name:** ${house.settlementName}\n` +
-    `**رقم السيتلمنت | Settlement Number:** ${house.settlementNumber}\n` +
+    `**اسم الكومباوند | Settlement Name:** ${house.settlementName}\n` +
+    `**رقم الوحدة | Settlement Number:** ${house.settlementNumber}\n` +
     `**الموقع | Location:** ${house.location}` +
     (image ? '\n\n**صورة المنزل | House Screenshot:**' : '')
   ));

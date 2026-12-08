@@ -29,20 +29,20 @@ module.exports = {
   async action(client, interaction) {
     const table = await getTable(client, 'houses');
     if (await table.has(interaction.user.id)) {
-      return interaction.reply({ content: 'لديك منزل مسجل بالفعل.', flags: MessageFlags.Ephemeral });
+      return interaction.reply({ content: 'لديك منزل مسجل بالفعل | You already have a registered house.', flags: MessageFlags.Ephemeral });
     }
 
     const modal = new ModalBuilder()
       .setCustomId('house_submit')
-      .setTitle('تسجيل منزلك')
+      .setTitle('تسجيل منزلك | Register Your House')
       .addLabelComponents(
-        textField('المنطقة', 'house_district'),
-        textField('اسم السيتلمنت', 'house_settlement_name'),
-        textField('رقم السيتلمنت', 'house_settlement_number', 20),
-        textField('الموقع أو الإحداثيات', 'house_location', 200),
+        textField('المنطقة | District', 'house_district'),
+        textField('اسم الكومباوند | Settlement Name', 'house_settlement_name'),
+        textField('رقم الوحدة | Settlement Number', 'house_settlement_number', 20),
+        textField('الموقع | Location', 'house_location', 200),
         new LabelBuilder()
-          .setLabel('الصورة (اختيارية)')
-          .setDescription('PNG أو JPG أو GIF أو WebP، بحد أقصى 8 ميجابايت.')
+          .setLabel('رفع صورة (اختياري) | Screenshot (Optional)')
+          .setDescription('PNG أو JPG أو GIF أو WebP، بحد أقصى 8 ميجابايت | PNG, JPG, GIF, or WebP, up to 8 MB.')
           .setFileUploadComponent(new FileUploadBuilder()
             .setCustomId('house_screenshot')
             .setMinValues(0)

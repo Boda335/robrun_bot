@@ -49,9 +49,9 @@ describe('team management', () => {
     const team = await createTeam(client, { name: 'Wolves', leaderId: leaderA, createdBy: admin });
     await addMember(client, team.number, memberA);
     await addMember(client, team.number, memberB);
-    await expect(addMember(client, team.number, memberA)).rejects.toThrow(/موجود بالفعل/);
-    await expect(addMember(client, team.number, memberC)).rejects.toThrow(/ممتلئ/);
-    await expect(addMember(client, team.number, leaderA)).rejects.toThrow(/موجود بالفعل/);
+    await expect(addMember(client, team.number, memberA)).rejects.toThrow(/already a member/);
+    await expect(addMember(client, team.number, memberC)).rejects.toThrow(/full/);
+    await expect(addMember(client, team.number, leaderA)).rejects.toThrow(/already a member/);
     const changed = await changeLeader(client, team.number, memberA);
     expect(changed.leaderId).toBe(memberA);
     expect(changed.members).toEqual([memberB, leaderA]);
@@ -67,15 +67,15 @@ describe('team management', () => {
     await updateFinancial(client, team.number, 'money', 1_500_000);
     await updateFinancial(client, team.number, 'laundering', 500_000);
     await expect(updateFinancial(client, team.number, 'penalties', -1)).rejects.toThrow();
-    const penalty = await recordPenalty(client, team.number, 'مخالفة اختبار واضحة', admin);
-    expect(penalty.penaltyHistory[0].description).toBe('مخالفة اختبار واضحة');
+    const penalty = await recordPenalty(client, team.number, 'Clear test violation', admin);
+    expect(penalty.penaltyHistory[0].description).toBe('Clear test violation');
     await changeXp(client, team.number, 15, 'add');
     expect((await changeXp(client, team.number, 4, 'remove')).xp).toBe(11);
     await expect(changeXp(client, team.number, 12, 'remove')).rejects.toThrow();
     expect((await getTeam(client, team.number)).money).toBe(1_500_000);
   });
 
-  it('shows V2 Arabic management, selection, and leaderboard views', async () => {
+  it('shows English V2 management, selection, and leaderboard views', async () => {
     client = await makeClient();
     const team = await createTeam(client, { name: 'Alpha', leaderId: leaderA, createdBy: admin });
     const view = teamManagementView(team).toJSON();
@@ -83,7 +83,7 @@ describe('team management', () => {
     expect(view.components[0].content).toContain(`<@${leaderA}>`);
     expect(teamPicker([team]).toJSON().components.some(component => component.type === ComponentType.ActionRow)).toBe(true);
     expect(leaderboardView([team]).toJSON().components[0].content).toContain('#1 Alpha');
-    expect(teamPanel().toJSON().components[1].components.map(button => button.label)).toEqual(['إنشاء فريق', 'إدارة فريق']);
+    expect(teamPanel().toJSON().components[1].components.map(button => button.label)).toEqual(['Create Team', 'Manage Team']);
     const member = { roles: { cache: new Collection([[client.config.TEAM_ADMIN_ROLE_ID, {}]]) } };
     expect(hasAdminRole({ inGuild: () => true, member }, client)).toBe(true);
     expect(hasAdminRole({ inGuild: () => true, member: { roles: { cache: new Collection() } } }, client)).toBe(false);

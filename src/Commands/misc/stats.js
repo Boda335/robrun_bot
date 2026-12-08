@@ -12,7 +12,7 @@ const { sendPanelFollowUp } = require('../../core/interactionResponses');
 
 module.exports = {
   name: 'botinfo',
-  description: 'عرض إحصائيات البوت',
+  description: 'View bot statistics',
   cooldown: ms('1m'),
   category: 'misc',
   botPermissions: ['SendMessages'],
@@ -21,8 +21,8 @@ module.exports = {
   options: [],
   dmonly: false,
   userInstall: false,
-  command: { enabled: true, aliases: ['stats', 'statistics', 'info'], minArgsCount: 0 },
-  slashCommand: { enabled: true },
+  command: { enabled: false, aliases: ['stats', 'statistics', 'info'], minArgsCount: 0 },
+  slashCommand: { enabled: false, ephemeral: true },
 
   async msgExecute(client, message) {
     const i18n = await i18nManager.getForUser(message.author.id);
@@ -34,7 +34,7 @@ module.exports = {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const i18n = await i18nManager.getForUser(interaction.user.id);
     const panel = await getBotStats(client, interaction.guild, interaction.user, i18n);
-    await sendPanelFollowUp(interaction, { components: [panel], flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral, allowedMentions: { parse: [] } }, 'جارٍ تجهيز معلومات البوت.');
+    await sendPanelFollowUp(interaction, { components: [panel], flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral, allowedMentions: { parse: [] } }, 'Preparing bot information.');
   },
 };
 
@@ -55,12 +55,12 @@ async function getBotStats(client, guild, user, i18n) {
       `**${i18n.t('stats.arch')}:** ${osInfo.arch}`,
       `**${i18n.t('stats.platform')}:** ${osInfo.platform}`,
       `**${i18n.t('stats.cpu')}:** ${cpu.brand}`,
-      `**طلب بواسطة:** ${user}`,
+      `**Requested by:** ${user}`,
     ];
     return new ContainerBuilder().setAccentColor(0x5865f2)
       .addTextDisplayComponents(new TextDisplayBuilder().setContent(`# ${i18n.t('stats.title')}\n\n${lines.join('\n')}`));
   } catch (error) {
-    Logger.error('تعذر تحميل إحصائيات البوت:', error);
+    Logger.error('Could not load bot statistics:', error);
     return new ContainerBuilder().setAccentColor(0xed4245)
       .addTextDisplayComponents(new TextDisplayBuilder().setContent(i18n.t('stats.unavailable')));
   }

@@ -63,10 +63,10 @@ function assertMemberContext(interaction, client) {
   const guildId = String(config.MEMBER_SERVICES_GUILD_ID || '').trim();
   const channelId = String(config.MEMBER_SERVICES_CHANNEL_ID || '').trim();
   if (!/^\d{15,25}$/.test(guildId) || !/^\d{15,25}$/.test(channelId)) {
-    throw new Error('خدمات الأعضاء غير مُعدّة. اضبط MEMBER_SERVICES_GUILD_ID وMEMBER_SERVICES_CHANNEL_ID.');
+    throw new Error('Member Services is not configured. Set MEMBER_SERVICES_GUILD_ID and MEMBER_SERVICES_CHANNEL_ID.');
   }
   if (!interaction.inGuild?.() || interaction.guildId !== guildId || interaction.channelId !== channelId) {
-    throw new Error('هذه الخدمة متاحة من لوحة خدمات الأعضاء المحددة فقط.');
+    throw new Error('This service is only available from the configured Member Services panel.');
   }
   return { guildId, channelId };
 }
@@ -132,12 +132,12 @@ async function findUserTeam(client, userId) {
 async function createSellRequest(client, interaction, amount) {
   const numericAmount = parseAmount(amount);
   if (!Number.isFinite(numericAmount) || numericAmount <= 0 || numericAmount > Number.MAX_SAFE_INTEGER) {
-      throw new Error('أدخل مبلغًا صحيحًا أكبر من صفر.');
+      throw new Error('Enter a valid amount greater than zero.');
   }
   return withTeamWriteLock(client, async () => {
     const state = await getState(client);
     if (state.pending.some(request => request.userId === interaction.user.id)) {
-      throw new Error('لديك طلب بيع قيد الانتظار بالفعل. انتظر مراجعته من الإدارة.');
+      throw new Error('You already have a pending selling request. Wait for an administrator to review it.');
     }
     const team = await findUserTeam(client, interaction.user.id);
     const request = {
@@ -157,12 +157,12 @@ async function createSellRequest(client, interaction, amount) {
 }
 
 async function finalizeSellRequests(client, selectedIds, sellingTime, administratorId) {
-  if (!Array.isArray(selectedIds) || selectedIds.length === 0) throw new Error('اختر طلبًا واحدًا على الأقل وهو ما يزال قيد الانتظار.');
+  if (!Array.isArray(selectedIds) || selectedIds.length === 0) throw new Error('Select at least one request that is still pending.');
   const uniqueIds = [...new Set(selectedIds.map(String))];
   return withTeamWriteLock(client, async () => {
     const state = await getState(client);
     const selected = state.pending.filter(request => uniqueIds.includes(request.id) && request.status === 'pending');
-    if (selected.length !== uniqueIds.length) throw new Error('لم تعد بعض الطلبات المختارة قيد الانتظار. حدّث اللوحة وحاول مجددًا.');
+    if (selected.length !== uniqueIds.length) throw new Error('Some selected requests are no longer pending. Refresh the panel and try again.');
     const teams = await listTeams(client);
     const { requests: ordered, ranks } = prioritizeRequests(selected, teams);
     const processedAt = new Date().toISOString();

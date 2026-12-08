@@ -1,90 +1,90 @@
 {
   "langConfig": {
-    "name": "العربية",
-    "flag": "🇸🇦",
-    "short": "ar"
+    "name": "English",
+    "flag": "🇬🇧",
+    "short": "en"
   },
   "commands": {
     "refrish": {
-      "description": "إعادة تحميل الأوامر والأحداث والمكونات دون إعادة تشغيل البوت",
-      "commands": "إعادة تحميل الأوامر",
-      "all": "إعادة تحميل كل شيء"
+      "description": "Reload commands, events, and components without restarting the bot",
+      "commands": "Reload commands",
+      "all": "Reload everything"
     },
     "help": {
-      "description": "احصل على المساعدة بشأن أوامر البوت"
+      "description": "Get help with the bot commands"
     },
     "ping": {
-      "description": "اختبر اتصال البوت واعرض زمن الاستجابة"
+      "description": "Ping the bot and get the current latency"
     },
     "botinfo": {
-      "description": "عرض إحصائيات البوت"
+      "description": "Shows bot statistics"
     },
     "lang": {
-      "description": "تغيير اللغة المفضلة لديك"
+      "description": "Change your preferred language"
     },
     "house-panel": {
-      "description": "نشر لوحة تسجيل المنازل"
+      "description": "Post the House Registration panel"
     },
     "team-panel": {
-      "description": "نشر لوحة إدارة الفرق"
+      "description": "Post the Team Management panel"
     },
     "team": {
-      "description": "عرض معلومات الفرق ولوحة الصدارة"
+      "description": "View the team XP leaderboard"
     },
     "sell": {
-      "description": "مراجعة طلبات البيع المعلقة"
+      "description": "Review pending selling requests"
     },
     "member-services": {
-      "description": "نشر لوحة خدمات الأعضاء أو تحديثها"
+      "description": "Post or update the Member Services panel"
     }
   },
   "help": {
-    "aliases": "الاختصارات",
-    "commands": "الأوامر",
-    "description": "**دليل أوامر البوت ومعلوماته وخدماته.**",
-    "error": "حدث خطأ أثناء تنفيذ أمر المساعدة: {error}",
-    "home": "العودة إلى قائمة المساعدة الرئيسية",
-    "noCommands": "لا توجد أوامر متاحة لهذا التصنيف.",
-    "notYourInteraction": "هذا التفاعل ليس خاصًا بك!",
-    "options": "الخيارات",
-    "selectCategory": "اختر تصنيفًا",
-    "stats": "الإحصائيات",
-    "statsValue": "> **:gear: `{commands}` أمر\\n:file_folder: `{guilds}` سيرفر\\n⌚️ {uptime} مدة التشغيل\\n🏓 `{ping}` استجابة\\nتم التطوير بواسطة [`Nexus Studio`](https://discord.gg/rMr5YdvYvP)**",
-    "viewCategory": "عرض أوامر تصنيف {category}"
+    "aliases": "Aliases",
+    "commands": "Commands",
+    "description": "**An advanced Music System with Audio Filtering, a unique Music Request System, and much more!**",
+    "error": "An error occurred while executing the help command: {error}",
+    "home": "Return to the main help menu",
+    "noCommands": "No commands available for this category.",
+    "notYourInteraction": "Not Your Interaction !!",
+    "options": "Options",
+    "selectCategory": "Select a category",
+    "stats": "Stats",
+    "statsValue": "> **:gear: `{commands}` Commands\\n:file_folder: `{guilds}` Guilds\\n⌚️ {uptime} Uptime\\n🏓 `{ping}` Ping\\nMade by [`Nexus Studio`](https://discord.gg/rMr5YdvYvP)**",
+    "viewCategory": "View commands in the {category} category"
   },
   "stats": {
-    "arch": "🛠 المعمارية",
-    "channels": "📁 القنوات",
-    "cpu": "⚙ المعالج",
-    "cpuUsage": "🖥 استخدام المعالج",
+    "arch": "🛠 Arch",
+    "channels": "📁 Channels",
+    "cpu": "⚙ CPU",
+    "cpuUsage": "🖥 CPU Usage",
     "discordjs": "👾 Discord.JS",
-    "footer": "بواسطة {bot}",
-    "memory": "⏳ استخدام الذاكرة",
+    "footer": "Powered by {bot}",
+    "memory": "⏳ Memory Usage",
     "node": "🤖 Node",
-    "ping": "🏓 الاستجابة",
-    "platform": "💻 المنصة",
-    "requestedBy": "🙋 طلب بواسطة",
-    "servers": "🌍 السيرفرات",
-    "title": "🚀 إحصائيات البوت المباشرة",
-    "unavailable": "🙄 تعذر جلب إحصائيات البوت حاليًا.",
-    "uptime": "⌚ مدة التشغيل",
-    "users": "👥 إجمالي المستخدمين",
-    "version": "📌 إصدار البوت"
+    "ping": "🏓 Ping",
+    "platform": "💻 Platform",
+    "requestedBy": "🙋 Requested By",
+    "servers": "🌍 Servers",
+    "title": "🚀 Bot Live Statistics",
+    "unavailable": "🙄 Unable to fetch bot statistics at the moment.",
+    "uptime": "⌚ Uptime",
+    "users": "👥 Total Users",
+    "version": "📌 Bot Version"
   },
   "ping": {
     "pong": ":ping_pong: **Pong {ping} ms**"
   },
   "reload": {
-    "done": "تم تحميل الأوامر: {commandsLoaded}، فشل: {commandsFailed}\\nتم تحميل المكونات: {componentsLoaded}، فشل: {componentsFailed}\\nتم تحميل الدوال: {functionsLoaded}، فشل: {functionsFailed}",
-    "error": "حدث خطأ أثناء إعادة التحميل: {error}"
+    "done": "DONE Commands: {commandsLoaded} loaded, {commandsFailed} failed\\nDONE Components: {componentsLoaded} loaded, {componentsFailed} failed\\nDONE Functions: {functionsLoaded} loaded, {functionsFailed} failed",
+    "error": "An error occurred while reloading: {error}"
   },
   "lang": {
-    "title": "إعدادات اللغة",
-    "description": "اختر اللغة التي تريد استخدامها في ردود البوت.",
-    "current": "اللغة الحالية: {language}",
-    "changed": "تم تغيير لغتك إلى {language}.",
-    "invalid": "لغة غير صالحة. اختر واحدة من: {languages}.",
-    "choose": "اختر لغة",
-    "available": "اللغات المتاحة"
+    "title": "Language Settings",
+    "description": "Choose the language you want to use for bot responses.",
+    "current": "Current language: {language}",
+    "changed": "Your language has been changed to {language}.",
+    "invalid": "Invalid language. Please choose one of: {languages}.",
+    "choose": "Choose a language",
+    "available": "Available languages"
   }
 }

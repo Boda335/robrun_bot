@@ -46,12 +46,12 @@ function requiredModal(customId, title, fieldId, label, placeholder, maxLength =
 
 function sellRequestMessage(request, team) {
   const details = [
-    `**مقدم الطلب:** <@${request.userId}>`,
-    `**الفريق:** ${team ? `#${team.number} ${team.name}` : 'بدون فريق'}`,
-    `**المبلغ المطلوب:** ${formatAmount(request.amount)}`,
-    '**الحالة:** قيد الانتظار',
+    `**Requester:** <@${request.userId}>`,
+    `**Team:** ${team ? `#${team.number} ${team.name}` : 'Unassigned'}`,
+    `**Requested amount:** ${formatAmount(request.amount)}`,
+    '**Status:** Pending',
   ].join('\n');
-  return container('طلب بيع جديد', details, 0x2ecc71);
+  return container('New Selling Request', details, 0x2ecc71);
 }
 
 async function postSellRequest(client, interaction, request, team) {
@@ -74,7 +74,7 @@ async function beginRaid(client, interaction) {
   houses.cacheService?.delete(interaction.user.id);
   const current = await houses.get(interaction.user.id);
   if (!current) {
-    return interaction.reply(v2Reply(container('خدمة المداهمة', 'سجّل منزلك أولًا قبل طلب المداهمة.', 0xed4245), true));
+    return interaction.reply(v2Reply(container('Raid Service', 'Register your house before requesting a raid.', 0xed4245), true));
   }
 
   let cooldown;
@@ -82,44 +82,44 @@ async function beginRaid(client, interaction) {
     cooldown = await reserveRaidCooldown(client, interaction.guildId, interaction.user.id);
   } catch (error) {
     client.logger.error('Could not reserve a raid cooldown:', error);
-    return interaction.reply(v2Reply(container('خدمة المداهمة غير متاحة', 'خدمة المداهمة غير متاحة مؤقتًا. حاول لاحقًا.', 0xed4245), true));
+    return interaction.reply(v2Reply(container('Raid Service Unavailable', 'The raid service is temporarily unavailable. Please try again later.', 0xed4245), true));
   }
   if (!cooldown.allowed) {
-    return interaction.reply(v2Reply(container('مهلة المداهمة', `يمكنك طلب مداهمة أخرى <t:${Math.ceil(cooldown.expiresAt / 1000)}:R>.`, 0xed4245), true));
+    return interaction.reply(v2Reply(container('Raid Cooldown', `You can request another raid <t:${Math.ceil(cooldown.expiresAt / 1000)}:R>.`, 0xed4245), true));
   }
 
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
   try {
     houses.cacheService?.delete(interaction.user.id);
     const house = await houses.get(interaction.user.id);
-    if (!house) return interaction.editReply(v2Reply(container('خدمة المداهمة غير متاحة', 'لم يعد سجل منزلك متاحًا. سجّل المنزل قبل طلب المداهمة.', 0xed4245), true));
+    if (!house) return interaction.editReply(v2Reply(container('Raid Service Unavailable', 'Your house record is no longer available. Register your house before requesting a raid.', 0xed4245), true));
     const channelId = String(client.config.RAID_ANNOUNCEMENTS_CHANNEL_ID || '').trim();
     const roleId = String(client.config.RAID_NOTIFICATION_ROLE_ID || '').trim();
     if (!/^\d{15,25}$/.test(channelId) || !/^\d{15,25}$/.test(roleId)) {
-      return interaction.editReply(v2Reply(container('خدمة المداهمة غير متاحة', 'لم يتم ضبط قناة إعلان المداهمة أو رتبة الإشعار.', 0xed4245), true));
+      return interaction.editReply(v2Reply(container('Raid Service Unavailable', 'The raid announcement channel or notification role is not configured.', 0xed4245), true));
     }
     const channel = await client.channels.fetch(channelId);
     const expectedGuild = String(client.config.MEMBER_SERVICES_GUILD_ID || interaction.guildId);
     if (!channel?.isTextBased?.() || channel.guildId !== expectedGuild || typeof channel.send !== 'function') {
-      return interaction.editReply(v2Reply(container('خدمة المداهمة غير متاحة', 'قناة إعلانات المداهمة المحددة غير متاحة.', 0xed4245), true));
+      return interaction.editReply(v2Reply(container('Raid Service Unavailable', 'The configured raid announcement channel is unavailable.', 0xed4245), true));
     }
 
     const image = await readHouseScreenshot(house);
     const content = [
-      `## <@&${roleId}> — مداهمة منزل`,
-      `**يتعرض منزل ${interaction.user} للمداهمة.**`,
-      `**المنطقة:** ${house.district}`,
-      `**السيتلمنت:** ${house.settlementName}`,
-      `**رقم السيتلمنت:** ${house.settlementNumber}`,
-      `**الموقع:** ${house.location}`,
-      ...(image ? ['**صورة المنزل:**'] : []),
+      `## <@&${roleId}> — House Raid`,
+      `**${interaction.user} is being raided.**`,
+      `**District:** ${house.district}`,
+      `**Settlement:** ${house.settlementName}`,
+      `**Settlement number:** ${house.settlementNumber}`,
+      `**Location:** ${house.location}`,
+      ...(image ? ['**House screenshot:**'] : []),
     ].join('\n');
     const announcement = new ContainerBuilder()
       .setAccentColor(0xe74c3c)
       .addTextDisplayComponents(new TextDisplayBuilder().setContent(content));
     if (image) {
       announcement.addMediaGalleryComponents(new MediaGalleryBuilder().addItems(
-        new MediaGalleryItemBuilder().setURL(`attachment://${image.name}`).setDescription('صورة المنزل المسجل')
+        new MediaGalleryItemBuilder().setURL(`attachment://${image.name}`).setDescription('Registered house screenshot')
       ));
     }
     await channel.send({
@@ -139,18 +139,18 @@ async function beginRaid(client, interaction) {
         components: [new ContainerBuilder()
           .setAccentColor(0xe74c3c)
           .addTextDisplayComponents(new TextDisplayBuilder().setContent(
-            `# تنبيه مداهمة\n\nيتعرض منزل <@${interaction.user.id}> للمداهمة.\n\n**بيانات المنزل**\n**المنطقة:** ${house.district}\n**السيتلمنت:** ${house.settlementName}\n**رقم السيتلمنت:** ${house.settlementNumber}\n**الموقع:** ${house.location}`
+            `# Raid Alert\n\n<@${interaction.user.id}> is being raided.\n\n**House Details**\n**District:** ${house.district}\n**Settlement:** ${house.settlementName}\n**Settlement number:** ${house.settlementNumber}\n**Location:** ${house.location}`
           ))
           .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(
-          new MediaGalleryItemBuilder().setURL(`attachment://${image.name}`).setDescription('صورة المنزل المسجل')
+          new MediaGalleryItemBuilder().setURL(`attachment://${image.name}`).setDescription('Registered house screenshot')
           ))],
         flags: MessageFlags.IsComponentsV2,
         files: [{ attachment: image.absolute, name: image.name }],
         allowedMentions: { parse: [], users: [interaction.user.id], repliedUser: false },
         }) : ({
         components: [container(
-          'تنبيه مداهمة',
-          `يتعرض منزل <@${interaction.user.id}> للمداهمة.\n\n**بيانات المنزل**\n**المنطقة:** ${house.district}\n**السيتلمنت:** ${house.settlementName}\n**رقم السيتلمنت:** ${house.settlementNumber}\n**الموقع:** ${house.location}`,
+          'Raid Alert',
+          `<@${interaction.user.id}> is being raided.\n\n**House Details**\n**District:** ${house.district}\n**Settlement:** ${house.settlementName}\n**Settlement number:** ${house.settlementNumber}\n**Location:** ${house.location}`,
           0xe74c3c
         )],
         flags: MessageFlags.IsComponentsV2,
@@ -160,10 +160,10 @@ async function beginRaid(client, interaction) {
         client.logger.error('Raid recipient notification failed:', error.message);
       }
     })();
-    return interaction.editReply(v2Reply(container('تم إعلان المداهمة', 'تم نشر التنبيه، ويجري إرسال رسائل خاصة إلى أعضاء الفرق.', 0x57f287), true));
+    return interaction.editReply(v2Reply(container('Raid Announced', 'The alert was posted. Direct messages are being sent to team members.', 0x57f287), true));
   } catch (error) {
     client.logger.error('Raid request failed:', error);
-    return interaction.editReply(v2Reply(container('تعذر إعلان المداهمة', 'تعذر نشر تنبيه المداهمة. تواصل مع أحد المشرفين.', 0xed4245), true));
+    return interaction.editReply(v2Reply(container('Could Not Announce Raid', 'Could not post the raid alert. Contact an administrator.', 0xed4245), true));
   }
 }
 
@@ -171,42 +171,42 @@ async function submitSellRequest(client, interaction, token) {
   const context = activeSellForms.get(token);
   activeSellForms.delete(token);
   if (!context || context.expiresAt < Date.now() || context.ownerId !== interaction.user.id || context.guildId !== interaction.guildId || context.channelId !== interaction.channelId) {
-    return interaction.reply(v2Reply(container('طلب بيع', 'انتهت صلاحية هذا النموذج أو أنه لا يخصك. افتح نموذجًا جديدًا من لوحة خدمات الأعضاء.', 0xed4245), true));
+    return interaction.reply(v2Reply(container('Sell Request', 'This form expired or does not belong to you. Open a new form from the Member Services panel.', 0xed4245), true));
   }
   const text = interaction.fields.getTextInputValue('selling_amount').trim();
   let amount;
-  try { amount = parseAmount(text); if (amount <= 0) throw new Error('يجب أن يكون المبلغ أكبر من صفر.'); }
-  catch (error) { return interaction.reply(v2Reply(container('مبلغ غير صالح', error.message, 0xed4245), true)); }
+  try { amount = parseAmount(text); if (amount <= 0) throw new Error('The amount must be greater than zero.'); }
+  catch (error) { return interaction.reply(v2Reply(container('Invalid Amount', error.message, 0xed4245), true)); }
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
   try {
     const memberPanel = await getMemberPanel(client);
     if (!memberPanel || memberPanel.messageId !== context.panelMessageId || memberPanel.guildId !== context.guildId || memberPanel.channelId !== context.channelId) {
-      return interaction.editReply(v2Reply(container('طلب بيع', 'تم تحديث لوحة خدمات الأعضاء. افتح نموذج البيع من اللوحة الحالية.', 0xed4245), true));
+      return interaction.editReply(v2Reply(container('Sell Request', 'The Member Services panel was updated. Open a selling form from the current panel.', 0xed4245), true));
     }
     const sourceChannel = await client.channels.fetch(context.channelId);
     const sourceMessage = sourceChannel?.messages
       ? await sourceChannel.messages.fetch(context.panelMessageId).catch(() => null)
       : null;
     if (!sourceMessage || sourceMessage.author?.id !== client.user.id || sourceMessage.channelId !== context.channelId) {
-      return interaction.editReply(v2Reply(container('طلب بيع', 'لم تعد لوحة خدمات الأعضاء متاحة. تواصل مع أحد المشرفين.', 0xed4245), true));
+      return interaction.editReply(v2Reply(container('Sell Request', 'The Member Services panel is no longer available. Contact an administrator.', 0xed4245), true));
     }
     const member = await interaction.guild.members.fetch(interaction.user.id).catch(() => null);
-    if (!member) return interaction.editReply(v2Reply(container('طلب بيع', 'يجب أن تكون عضوًا في هذا الخادم لإرسال الطلب.', 0xed4245), true));
+    if (!member) return interaction.editReply(v2Reply(container('Sell Request', 'You must be a member of this server to submit a request.', 0xed4245), true));
     const { request, team } = await createSellRequest(client, interaction, amount);
-    let notice = 'تم حفظ طلب البيع وهو الآن بانتظار مراجعة الإدارة.';
+    let notice = 'Your selling request was saved and is awaiting administrator review.';
     try {
       await postSellRequest(client, interaction, request, team);
     } catch (error) {
       client.logger.error('Could not post a selling request notification:', error.message);
-      notice += ' الطلب محفوظ، لكن تعذر إرسال إشعار الإدارة.';
+      notice += ' The request was saved, but the administrator notification could not be sent.';
     }
-    return interaction.editReply(v2Reply(container('تم إرسال طلب البيع', notice, 0x57f287), true));
+    return interaction.editReply(v2Reply(container('Selling Request Submitted', notice, 0x57f287), true));
   } catch (error) {
-    if (/already have a pending|طلب بيع قيد الانتظار بالفعل/i.test(error.message || '')) {
-      return interaction.editReply(v2Reply(container('لديك طلب معلق بالفعل', error.message, 0xf1c40f), true));
+    if (/already have a pending|already have a pending selling request/i.test(error.message || '')) {
+      return interaction.editReply(v2Reply(container('You Already Have a Pending Request', error.message, 0xf1c40f), true));
     }
     client.logger.error('Selling request submission failed:', error);
-    return interaction.editReply(v2Reply(container('طلب بيع', 'تعذر حفظ طلبك. حاول مرة أخرى لاحقًا.', 0xed4245), true));
+    return interaction.editReply(v2Reply(container('Sell Request', 'Could not save your request. Please try again later.', 0xed4245), true));
   }
 }
 
@@ -222,18 +222,18 @@ module.exports = {
     const action = parts[1];
 
     if (action === 'sell-submit' && interaction.isModalSubmit()) {
-      if (!interaction.inGuild?.()) return interaction.reply(v2Reply(container('طلب بيع', 'هذه الخدمة متاحة في الخادم المحدد فقط.', 0xed4245), true));
+      if (!interaction.inGuild?.()) return interaction.reply(v2Reply(container('Sell Request', 'This service is only available in the configured server.', 0xed4245), true));
       return submitSellRequest(client, interaction, parts[2]);
     }
     if (!interaction.inGuild?.()) {
-      return interaction.reply(v2Reply(container('خدمات الأعضاء', 'هذه الخدمة متاحة في الخادم المحدد فقط.', 0xed4245), true));
+      return interaction.reply(v2Reply(container('Member Services', 'This service is only available in the configured server.', 0xed4245), true));
     }
     let validPanel = false;
     try { validPanel = await isMemberPanelMessage(interaction, client); } catch (error) {
-      return interaction.reply(v2Reply(container('خدمات الأعضاء', error.message, 0xed4245), true));
+      return interaction.reply(v2Reply(container('Member Services', error.message, 0xed4245), true));
     }
     if (!validPanel) {
-      return interaction.reply(v2Reply(container('خدمات الأعضاء', 'هذه ليست لوحة خدمات الأعضاء الحالية. استخدم اللوحة المحددة.', 0xed4245), true));
+      return interaction.reply(v2Reply(container('Member Services', 'This is not the current Member Services panel. Use the configured panel.', 0xed4245), true));
     }
 
     if (action === 'raid' && interaction.isButton()) return beginRaid(client, interaction);
@@ -249,7 +249,7 @@ module.exports = {
       });
       const timer = setTimeout(() => activeSellForms.delete(token), FORM_TTL);
       timer.unref?.();
-      return interaction.showModal(requiredModal(`member:sell-submit:${token}`, 'إرسال طلب بيع', 'selling_amount', 'المبلغ المطلوب', 'مثل 500k أو 1.5m'));
+      return interaction.showModal(requiredModal(`member:sell-submit:${token}`, 'Send Sell Request', 'selling_amount', 'Requested amount', 'For example: 500k or 1.5m'));
     }
   },
 };

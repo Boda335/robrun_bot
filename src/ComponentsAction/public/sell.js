@@ -27,8 +27,8 @@ const TIME_CONTEXT_TTL = 10 * 60_000;
 function authorizationFailure(client) {
   const roleId = String(client.config?.TEAM_ADMIN_ROLE_ID || '').trim();
   return /^\d{15,25}$/.test(roleId)
-    ? 'تحتاج إلى رتبة الإدارة المحددة لإدارة طلبات البيع.'
-    : 'إدارة البيع غير مُعدّة. اضبط TEAM_ADMIN_ROLE_ID.';
+    ? 'You need the configured administrator role to manage selling requests.'
+    : 'Selling management is not configured. Set TEAM_ADMIN_ROLE_ID.';
 }
 
 function getPanelSession(client, interaction) {
@@ -54,26 +54,26 @@ async function refreshPanel(client, interaction, session) {
 }
 
 function formatAcceptedLine(request, index) {
-  const team = request.team ? ` — الفريق ${request.team.name} (#${request.team.number}، الترتيب ${request.team.rank})` : ' — بدون فريق';
-  return `${index + 1}. <@${request.userId}>${team} — المبلغ المطلوب: **${formatAmount(request.amount)}**`;
+  const team = request.team ? ` — Team ${request.team.name} (#${request.team.number}, rank ${request.team.rank})` : ' — Unassigned';
+  return `${index + 1}. <@${request.userId}>${team} — Requested amount: **${formatAmount(request.amount)}**`;
 }
 
 async function sendSellingAnnouncement(client, session) {
   const channelId = String(client.config?.SELL_ANNOUNCEMENTS_CHANNEL_ID || '').trim();
-  if (!/^\d{15,25}$/.test(channelId)) throw new Error('لم يتم ضبط قناة إعلانات البيع.');
+  if (!/^\d{15,25}$/.test(channelId)) throw new Error('The selling announcement channel is not configured.');
   const channel = await client.channels.fetch(channelId);
   const expectedGuild = String(client.config?.MEMBER_SERVICES_GUILD_ID || session.guildId);
   if (!channel?.isTextBased?.() || channel.guildId !== expectedGuild || typeof channel.send !== 'function') {
-    throw new Error('قناة إعلانات البيع المحددة غير متاحة.');
+    throw new Error('The configured selling announcement channel is unavailable.');
   }
 
   for (let start = 0; start < session.requests.length; start += 15) {
     const entries = session.requests.slice(start, start + 15);
     const lines = entries.map((request, index) => formatAcceptedLine(request, start + index));
     const timeText = `<t:${session.sellingSchedule.unixSeconds}:F> · <t:${session.sellingSchedule.unixSeconds}:R>`;
-    const text = `# جلسة بيع\n\n**الموعد:** ${timeText}\n\n**الأعضاء المقبولون:**\n${lines.join('\n')}`;
-    const builder = container('جلسة بيع', `**الموعد:** ${timeText}\n\n**الأعضاء المقبولون:**\n${lines.join('\n')}`, 0x2ecc71);
-    if (text.length > 5500) throw new Error('تجاوز جزء من إعلان البيع الحد المسموح به في Discord.');
+    const text = `# Selling Session\n\n**Time:** ${timeText}\n\n**Accepted Members:**\n${lines.join('\n')}`;
+    const builder = container('Selling Session', `**Time:** ${timeText}\n\n**Accepted Members:**\n${lines.join('\n')}`, 0x2ecc71);
+    if (text.length > 5500) throw new Error('A selling announcement section exceeds Discord’s message limit.');
     await channel.send({
       components: [builder],
       flags: MessageFlags.IsComponentsV2,
@@ -85,8 +85,8 @@ async function sendSellingAnnouncement(client, session) {
 function dmPayload(request, sellingTime) {
   return {
     components: [container(
-      'تم قبول طلب البيع',
-      `تم قبول طلب البيع الخاص بك.\n\n**موعد البيع:** <t:${sellingTime.unixSeconds}:F> · <t:${sellingTime.unixSeconds}:R>\n**المبلغ المطلوب:** ${formatAmount(request.amount)}`,
+      'Selling Request Accepted',
+      `Your selling request was accepted.\n\n**Selling time:** <t:${sellingTime.unixSeconds}:F> · <t:${sellingTime.unixSeconds}:R>\n**Requested amount:** ${formatAmount(request.amount)}`,
       0x2ecc71
     )],
     flags: MessageFlags.IsComponentsV2,
@@ -126,41 +126,41 @@ function startDeliveries(client, session) {
 function timeModal(customId) {
   const input = new TextInputBuilder()
     .setCustomId('selling_time')
-    .setLabel('موعد البيع (مثل 20:30 أو 2h)')
-    .setPlaceholder('20:30 أو 2h')
+    .setLabel('Selling time (For example, 20:30 or 2h)')
+    .setPlaceholder('20:30 or 2h')
     .setStyle(TextInputStyle.Short)
     .setMinLength(2)
     .setMaxLength(16)
     .setRequired(true);
   return new ModalBuilder()
     .setCustomId(customId)
-    .setTitle('تحديد موعد البيع')
+    .setTitle('Select Selling time')
     .addComponents(new ActionRowBuilder().addComponents(input));
 }
 
 async function handleTimeSubmit(client, interaction, token) {
   if (!hasAdminRole(interaction, client)) {
-    return interaction.reply(v2Reply(container('طلبات البيع', authorizationFailure(client), 0xed4245), true));
+    return interaction.reply(v2Reply(container('selling requests', authorizationFailure(client), 0xed4245), true));
   }
   const contexts = getSellModalContexts();
   const context = contexts.get(token);
   if (!context || context.expiresAt < Date.now() || context.ownerId !== interaction.user.id || context.guildId !== interaction.guildId) {
-    return interaction.reply(v2Reply(container('طلبات البيع', 'انتهت صلاحية جلسة البيع أو لا تخص حسابك. افتح `/sell panel` وابدأ مجددًا.', 0xed4245), true));
+    return interaction.reply(v2Reply(container('selling requests', 'This selling session expired or does not belong to you. Reopen `/sell panel` and start again.', 0xed4245), true));
   }
   const session = getPendingPanelSession(context.sessionId);
   if (!session || session.messageId !== context.panelMessageId || session.ownerId !== interaction.user.id || session.expiresAt <= Date.now()) {
-    return interaction.reply(v2Reply(container('طلبات البيع', 'انتهت صلاحية لوحة المراجعة. افتح `/sell panel` لبدء جلسة جديدة.', 0xed4245), true));
+    return interaction.reply(v2Reply(container('selling requests', 'The review panel expired. Open `/sell panel` to start a new session.', 0xed4245), true));
   }
   if (interaction.channelId !== session.channelId || interaction.guildId !== session.guildId) {
-    return interaction.reply(v2Reply(container('طلبات البيع', 'تم إرسال هذه النافذة خارج سياق الخادم الأصلي.', 0xed4245), true));
+    return interaction.reply(v2Reply(container('selling requests', 'This modal was submitted outside its original server context.', 0xed4245), true));
   }
 
   let sellingSchedule;
   try { sellingSchedule = parseScheduledTime(interaction.fields.getTextInputValue('selling_time'), Date.now(), client.config?.SERVER_TIMEZONE || 'Africa/Cairo'); }
-  catch (error) { return interaction.reply(v2Reply(container('موعد غير صالح', error.message, 0xed4245), true)); }
+  catch (error) { return interaction.reply(v2Reply(container('Invalid Time', error.message, 0xed4245), true)); }
 
   if (context.processing || session.finalizing) {
-    return interaction.reply(v2Reply(container('جلسة البيع', 'يجري إنهاء هذه الجلسة بالفعل. انتظر حتى يكتمل الإجراء الحالي.', 0xf1c40f), true));
+    return interaction.reply(v2Reply(container('Selling Session', 'This session is already being finalized. Wait for the current operation to finish.', 0xf1c40f), true));
   }
   context.processing = true;
   session.finalizing = true;
@@ -183,7 +183,7 @@ async function handleTimeSubmit(client, interaction, token) {
     context.processing = false;
     session.finalizing = false;
     client.logger.warn('Selling finalization rejected:', error.message);
-    return interaction.editReply(v2Reply(container('لم يتم إنهاء جلسة البيع', error.message || 'تعذر قبول الطلبات. حدّث لوحة المراجعة وحاول مجددًا.', 0xed4245), true));
+    return interaction.editReply(v2Reply(container('Selling Session Not Finalized', error.message || 'Could not accept requests. Refresh the review panel and try again.', 0xed4245), true));
   }
 
   contexts.delete(token);
@@ -194,8 +194,8 @@ async function handleTimeSubmit(client, interaction, token) {
     // token expiry can no longer block a committed selling session.
     const webhook = new WebhookClient({ id: session.applicationId, token: session.webhookToken });
     const updatedPanel = await webhook.editMessage(session.messageId, v2Edit(container(
-      'تم إنهاء جلسة البيع',
-      `تم قبول ${accepted.requests.length} طلب. موعد البيع: <t:${sellingSchedule.unixSeconds}:F>. أُغلقت لوحة المراجعة.`,
+      'Selling Session Finalized',
+      `Accepted ${accepted.requests.length} request(s). Selling time: <t:${sellingSchedule.unixSeconds}:F>. The review panel was closed.`,
       0x57f287
     )));
     if (
@@ -204,16 +204,16 @@ async function handleTimeSubmit(client, interaction, token) {
       updatedPanel?.author?.id !== client.user.id ||
       (updatedPanel?.guildId && updatedPanel.guildId !== session.guildId)
     ) {
-      throw new Error('تعذر التحقق من رسالة لوحة المراجعة الأصلية.');
+      throw new Error('Could not verify the original review panel message.');
     }
   } catch (error) {
-    client.logger.warn('تعذر إغلاق لوحة مراجعة البيع الأصلية:', error.message);
+    client.logger.warn('Could not close the original selling review panel:', error.message);
   }
   await interaction.editReply(v2Reply(container(
-    'تم إنهاء جلسة البيع',
-    `تم قبول ${accepted.requests.length} طلب وإزالته من قائمة الانتظار. موعد البيع: <t:${sellingSchedule.unixSeconds}:F>.`,
+    'Selling Session Finalized',
+    `Accepted ${accepted.requests.length} request(s) and removed from the queue. Selling time: <t:${sellingSchedule.unixSeconds}:F>.`,
     0x57f287
-  ), true)).catch(error => client.logger.warn('تعذر إرسال تأكيد إنهاء جلسة البيع:', error.message));
+  ), true)).catch(error => client.logger.warn('Could not send the selling session completion confirmation:', error.message));
   startDeliveries(client, accepted);
 }
 
@@ -230,17 +230,17 @@ module.exports = {
 
     if (action === 'time' && interaction.isModalSubmit()) return handleTimeSubmit(client, interaction, parts[2]);
     if (!interaction.inGuild?.() || !hasAdminRole(interaction, client)) {
-      return interaction.reply(v2Reply(container('طلبات البيع', authorizationFailure(client), 0xed4245), true));
+      return interaction.reply(v2Reply(container('selling requests', authorizationFailure(client), 0xed4245), true));
     }
 
     const session = getPanelSession(client, interaction);
     if (!session) {
-      return interaction.reply(v2Reply(container('طلبات البيع', 'انتهت صلاحية هذه اللوحة أو تغيرت أو لا تخص حسابك. افتح `/sell panel` للمتابعة.', 0xed4245), true));
+      return interaction.reply(v2Reply(container('selling requests', 'This panel expired, changed, or does not belong to you. Open `/sell panel` to continue.', 0xed4245), true));
     }
 
     if (action === 'send' && interaction.isButton()) {
       if (!session.selections.size) {
-        return interaction.reply(v2Reply(container('طلبات البيع', 'حدد طلبًا واحدًا على الأقل وهو ما يزال قيد الانتظار.', 0xed4245), true));
+        return interaction.reply(v2Reply(container('selling requests', 'Select at least one request that is still pending.', 0xed4245), true));
       }
       const state = await getState(client).catch(() => null);
       const pendingIds = new Set((state?.pending || []).filter(request => request.status === 'pending').map(request => request.id));
@@ -285,7 +285,7 @@ module.exports = {
     }
 
     if (!interaction.replied && !interaction.deferred) {
-      return interaction.reply(v2Reply(container('طلبات البيع', 'لم يعد هذا الزر صالحًا. افتح `/sell panel` مجددًا.', 0xed4245), true));
+      return interaction.reply(v2Reply(container('selling requests', 'This button is no longer valid. Reopen `/sell panel`.', 0xed4245), true));
     }
   },
 };

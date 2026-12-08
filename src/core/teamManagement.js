@@ -325,21 +325,21 @@ async function renameTeam(client, number, name) {
 
 async function addMembers(client, number, userIds) {
   if (!Array.isArray(userIds) || userIds.length < 1 || userIds.length > MAX_MEMBERS) {
-    throw new Error('يمكن إضافة عضو أو عضوين فقط في العملية الواحدة.');
+    throw new Error('You can add one or two members per operation.');
   }
   const requestedIds = userIds.map(id => assertId(id, 'Member'));
-  if (new Set(requestedIds).size !== requestedIds.length) throw new Error('لا يمكن اختيار العضو نفسه أكثر من مرة.');
+  if (new Set(requestedIds).size !== requestedIds.length) throw new Error('The same member cannot be selected more than once.');
   const updated = await withTeamWriteLock(client, async () => {
     const teams = await listTeams(client);
     const team = teams.find(item => item.number === Number(number));
     if (!team) throw new Error('That team no longer exists. Refresh the team list and try again.');
     for (const memberId of requestedIds) {
-      if (memberId === team.leaderId || team.members.includes(memberId)) throw new Error('أحد الأعضاء المختارين موجود بالفعل في هذا الفريق.');
+      if (memberId === team.leaderId || team.members.includes(memberId)) throw new Error('A selected user is already a member of this team.');
       if (teams.some(other => other.number !== team.number && (other.leaderId === memberId || other.members.includes(memberId)))) {
-        throw new Error('أحد الأعضاء المختارين ينتمي بالفعل إلى فريق آخر.');
+        throw new Error('A selected user already belongs to another team.');
       }
     }
-    if (team.members.length + requestedIds.length > MAX_MEMBERS) throw new Error('الفريق ممتلئ. الحد الأقصى عضوين إضافيين مع القائد.');
+    if (team.members.length + requestedIds.length > MAX_MEMBERS) throw new Error('The team is full. The limit is a leader and two additional members.');
     team.members.push(...requestedIds);
     validateTeam(team);
     const table = await getTable(client, TEAM_TABLE);
@@ -377,7 +377,7 @@ async function changeLeader(client, number, userId) {
 
 async function recordPenalty(client, number, description, addedBy) {
   const text = String(description || '').trim().replace(/\s+/g, ' ');
-  if (text.length < 3 || text.length > 500) throw new Error('اكتب وصفًا للمخالفة من 3 إلى 500 حرف.');
+  if (text.length < 3 || text.length > 500) throw new Error('Enter a penalty description between 3 and 500 characters.');
   const actorId = assertId(addedBy, 'Administrator');
   return updateTeam(client, number, team => {
     team.penaltyHistory = Array.isArray(team.penaltyHistory) ? team.penaltyHistory : [];

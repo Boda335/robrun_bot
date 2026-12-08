@@ -13,7 +13,7 @@ const { sendPanelFollowUp } = require('../../core/interactionResponses');
 
 module.exports = {
   name: 'house-panel',
-  description: 'نشر لوحة تسجيل المنازل',
+  description: 'نشر لوحة تسجيل المنازل | Post the House Registration panel',
   cooldown: 3,
   category: 'misc',
   botPermissions: ['SendMessages'],
@@ -29,31 +29,31 @@ module.exports = {
       const panel = new ContainerBuilder()
       .setAccentColor(0x5865f2)
       .addTextDisplayComponents(new TextDisplayBuilder().setContent(
-        '# تسجيل منزلك\n\n' +
-        'لتسجيل منزلك، أرسل المعلومات التالية:\n\n' +
-        '- **المنطقة:** اسم المنطقة.\n' +
-        "- **اسم السيتلمنت:** اسم السيتلمنت.\n" +
-        '- **رقم السيتلمنت:** رقم السيتلمنت.\n' +
-        "- **الموقع:** موقع المنزل أو الإحداثيات.\n" +
-        '- **الصورة (اختيارية):** ارفع صورة تظهر السيتلمنت كاملًا مع تحديد منزلك بوضوح.\n\n' +
-        'الصورة اختيارية، لكنها تساعد كثيرًا في تحديد منزلك بدقة.'
+        '# سجل منزلك | Register Your House\n\n' +
+        'لتسجيل منزلك، أرسل المعلومات التالية | To register your house, provide the following information:\n\n' +
+        '- **المنطقة | District:** اسم منطقتك | Your district name.\n' +
+        '- **اسم المستوطنة | Settlement Name:** اسم مستوطنتك | Your settlement name.\n' +
+        '- **رقم المستوطنة | Settlement Number:** رقم المستوطنة | Your settlement number.\n' +
+        '- **الموقع | Location:** موقع منزلك أو إحداثياته | Your house location or coordinates.\n' +
+        '- **الصورة (اختياري) | Screenshot (Optional):** ارفع صورة للمستوطنة كاملة مع تحديد منزلك بوضوح | Upload a screenshot of the entire settlement with your house clearly marked.\n\n' +
+        'الصورة اختيارية، لكن يُنصح بها بشدة للمساعدة في تحديد منزلك بدقة | A screenshot is optional, but highly recommended to identify your house accurately.'
       ))
       .addSeparatorComponents(new SeparatorBuilder())
       .addActionRowComponents(new ActionRowBuilder().addComponents(
         new ButtonBuilder()
           .setCustomId('house_register')
-          .setLabel('تسجيل المنزل')
+          .setLabel('تسجيل المنزل | Register House')
           .setStyle(ButtonStyle.Primary),
         new ButtonBuilder()
           .setCustomId('house_edit')
-          .setLabel('تعديل المنزل')
+          .setLabel('تعديل البيانات | Edit Information')
           .setStyle(ButtonStyle.Secondary)
       ));
       trace('panel construction completed');
 
       await interaction.deferReply();
       trace('interaction acknowledged with deferReply');
-      const message = await sendPanelFollowUp(interaction, { components: [panel], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } }, 'جارٍ تجهيز لوحة تسجيل المنازل.');
+      const message = await sendPanelFollowUp(interaction, { components: [panel], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } }, 'جارٍ تجهيز لوحة تسجيل المنازل | Preparing the House Registration panel.');
       trace(`panel follow-up sent (message=${message.id})`);
     } catch (error) {
       client.logger.error(`[interaction-trace] /house-panel failed (interaction=${interaction.id}):`, error);

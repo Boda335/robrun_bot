@@ -11,7 +11,7 @@ describe('team modal component payloads', () => {
   });
 
   it('keeps the team name input under a single outer label', () => {
-    const modal = nameModal('team:create-name', 'إنشاء فريق').toJSON();
+    const modal = nameModal('team:create-name', 'Create Team').toJSON();
     expect(modal.components[0].type).toBe(18);
     expect(modal.components[0].component.label).toBeUndefined();
   });

@@ -175,6 +175,6 @@ describe('house_edit_submit', () => {
 
     expect(db.records.get(id).screenshot).toBeNull();
     await expect(fs.access(absolutePath)).rejects.toThrow();
-    expect(reply.content).toContain('تم حذف الصورة');
+    expect(reply.content).toContain('The image was removed');
   });
 });

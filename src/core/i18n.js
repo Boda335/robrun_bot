@@ -12,7 +12,7 @@ const DISCORD_LOCALE_ALIASES = {
 const DISCORD_LOCALES = new Set(Object.values(Locale));
 
 class I18nManager {
-  constructor(defaultLang = 'ar') {
+  constructor(defaultLang = 'en') {
     this.translations = {};
     this.defaultLang = defaultLang;
     this.cache = new Map();
@@ -128,7 +128,7 @@ class I18nManager {
   }
 
   getAvailableLanguages() {
-    return Object.entries(this.translations).map(([lang, data]) => ({
+    return Object.entries(this.translations).filter(([lang]) => lang === 'en').map(([lang, data]) => ({
       lang,
 
       name: data?.langConfig?.name ?? lang,

@@ -59,10 +59,10 @@ describe('interaction response lifecycle', () => {
       followUp: vi.fn(async payload => { calls.push(['followUp', payload]); return { id: 'panel-id' }; }),
     });
     const payload = { components: ['v2-panel'], flags: MessageFlags.IsComponentsV2 };
-    const sent = await sendPanelFollowUp(target, payload, 'جارٍ تجهيز اللوحة.');
+    const sent = await sendPanelFollowUp(target, payload, 'Preparing the panel.');
     expect(sent.id).toBe('panel-id');
     expect(calls.map(([method]) => method)).toEqual(['editReply', 'followUp']);
-    expect(calls[0][1].content).toBe('جارٍ تجهيز اللوحة.');
+    expect(calls[0][1].content).toBe('Preparing the panel.');
     expect(calls[1][1]).toBe(payload);
   });
 });

@@ -11,8 +11,8 @@ module.exports = {
   userPermissions: [],
   async action(client, interaction) {
     const [, ownerId] = String(interaction.customId).split(':');
-    if (interaction.user.id !== ownerId) return interaction.reply({ content: 'هذه القائمة ليست مخصصة لك.', flags: MessageFlags.Ephemeral });
+    if (interaction.user.id !== ownerId) return interaction.reply({ content: 'This menu is not for you.', flags: MessageFlags.Ephemeral });
     const message = await languageCommand.change(client, ownerId, interaction.values[0]);
-    await interaction.update({ components: [new (require('discord.js').ContainerBuilder)().setAccentColor(0x57f287).addTextDisplayComponents(new (require('discord.js').TextDisplayBuilder)().setContent(`# إعدادات اللغة\n\n${message}`))], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } });
+    await interaction.update({ components: [new (require('discord.js').ContainerBuilder)().setAccentColor(0x57f287).addTextDisplayComponents(new (require('discord.js').TextDisplayBuilder)().setContent(`# Language Settings\n\n${message}`))], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } });
   },
 };

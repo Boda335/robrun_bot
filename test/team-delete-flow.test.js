@@ -84,7 +84,7 @@ describe('team deletion confirmation workflow', () => {
 
     expect(await getTeam(context.client, context.team.number)).toBeNull();
     expect(context.base.deferredUpdate).toBe(true);
-    expect(context.base.edited.components[0].toJSON().components[0].content).toContain('تم حذف الفريق');
+    expect(context.base.edited.components[0].toJSON().components[0].content).toContain('Deleted Team #1 — Delete Target');
   });
 
   it('cancel leaves team data untouched', async () => {
@@ -95,7 +95,7 @@ describe('team deletion confirmation workflow', () => {
     context.base.isButton = () => true;
     await teamComponent.action(context.client, context.base);
     expect(await getTeam(context.client, context.team.number)).not.toBeNull();
-    expect(context.message.components[0].toJSON().components[0].content).toContain('الفريق #1 — Delete Target');
+    expect(context.message.components[0].toJSON().components[0].content).toContain('Team #1 — Delete Target');
   });
 
   it('rejects an expired confirmation and does not change the team', async () => {

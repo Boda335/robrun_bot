@@ -39,8 +39,8 @@ const client = new NEXUS({
 
     // ! if using cache system in works space and modified any data in database manually,
     // ! not edit in cache manager an not modified data show
-    // ! في حالة استخدام نظام ذاكرة التخزين المؤقت في مساحة العمل وتعديل أي بيانات في قاعدة البيانات يدويًا，
-    // ! لا يتم التعديل في مدير ذاكرة التخزين المؤقت، وتظهر بيانات غير معدلة
+    // ! When using workspace caching and manually editing database data,
+    // ! the cache manager is not updated, so stale data may appear.
     options: {
       table: "ForgecordDB",
       nested: "..", //default use it 

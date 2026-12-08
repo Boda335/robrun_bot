@@ -5,7 +5,7 @@ const i18nManager = require('@base/i18n.js');
  */
 module.exports = {
   name: 'ping',
-  description: 'اختبر اتصال البوت واعرض زمن الاستجابة',
+  description: 'Check the bot connection and show its latency',
   cooldown: 10,
   category: 'misc',
   botPermissions: ['SendMessages'],
@@ -13,12 +13,12 @@ module.exports = {
   options: [],
   type: ApplicationCommandType.ChatInput,
   command: {
-    enabled: true,
+    enabled: false,
     aliases: ['p', 'latency'],
     minArgsCount: 0,
   },
   slashCommand: {
-    enabled: true,
+    enabled: false,
   },
 
   async msgExecute(client, message) {

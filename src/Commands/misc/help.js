@@ -7,7 +7,7 @@ const i18nManager = require('@base/i18n.js');
  */
 module.exports = {
   name: 'help',
-  description: 'عرض المساعدة وأوامر البوت',
+  description: 'View help and bot commands',
   cooldown: 10,
   category: 'misc',
   botPermissions: ['SendMessages'],
@@ -15,12 +15,12 @@ module.exports = {
   options: [],
   type: ApplicationCommandType.ChatInput,
   command: {
-    enabled: true,
+    enabled: false,
     aliases: ['helpme', 'commands', 'cmd'],
     minArgsCount: 0,
   },
   slashCommand: {
-    enabled: true,
+    enabled: false,
   },
 
   async msgExecute(client, message) {
