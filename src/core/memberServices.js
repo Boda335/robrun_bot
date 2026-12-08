@@ -187,14 +187,14 @@ async function createSellRequest(client, interaction, amount) {
   });
 }
 
-async function updateSellRequest(client, requestId, amount, administratorId, expected = null) {
+async function updateSellRequest(client, requestId, amount, administratorId, expected = null, ownerId = null) {
   const numericAmount = parseAmount(amount);
   if (!Number.isFinite(numericAmount) || numericAmount <= 0 || numericAmount > Number.MAX_SAFE_INTEGER) {
     throw new Error('Enter a valid amount greater than zero.');
   }
   return withTeamWriteLock(client, async () => {
     const state = await getState(client);
-    const index = state.pending.findIndex(request => request.id === String(requestId) && (request.status || 'pending') === 'pending');
+    const index = state.pending.findIndex(request => request.id === String(requestId) && (request.status || 'pending') === 'pending' && (!ownerId || String(request.userId) === String(ownerId)));
     if (index < 0) throw new Error('This request is no longer pending. Refresh the request list.');
     const current = state.pending[index];
     if (expected && requestChangedSinceSnapshot(current, expected)) {
@@ -207,10 +207,10 @@ async function updateSellRequest(client, requestId, amount, administratorId, exp
   });
 }
 
-async function deleteSellRequest(client, requestId, expected = null) {
+async function deleteSellRequest(client, requestId, expected = null, ownerId = null) {
   return withTeamWriteLock(client, async () => {
     const state = await getState(client);
-    const index = state.pending.findIndex(request => request.id === String(requestId) && (request.status || 'pending') === 'pending');
+    const index = state.pending.findIndex(request => request.id === String(requestId) && (request.status || 'pending') === 'pending' && (!ownerId || String(request.userId) === String(ownerId)));
     if (index < 0) throw new Error('This request is no longer pending. Refresh the request list.');
     const current = state.pending[index];
     if (expected && requestChangedSinceSnapshot(current, expected)) {

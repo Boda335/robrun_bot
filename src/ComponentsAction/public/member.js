@@ -37,7 +37,6 @@ const {
   updateSellRequest,
 } = require('../../core/memberServices');
 const { listTeams } = require('../../core/teamManagement');
-const { hasAdminRole } = require('../../core/teamViews');
 const { formatAmount, parseAmount } = require('../../core/formatters');
 const { sendPanelFollowUp } = require('../../core/interactionResponses');
 
@@ -72,9 +71,8 @@ function sellRequestMessage(request, team) {
 
 function managementSessionError(client, interaction) {
   const configuredGuild = String(client.config?.MEMBER_SERVICES_GUILD_ID || '').trim();
-  if (!hasAdminRole(interaction, client)) return 'You need the configured administrator role to manage Member Services requests.';
   if (!/^\d{15,25}$/.test(configuredGuild)) return 'Member Services is not configured. Set MEMBER_SERVICES_GUILD_ID.';
-  if (!interaction.inGuild?.() || interaction.guildId !== configuredGuild) return 'Manage requests in the configured Member Services server.';
+  if (!interaction.inGuild?.() || interaction.guildId !== configuredGuild) return 'Manage your request in the configured Member Services server.';
   return null;
 }
 
@@ -85,7 +83,7 @@ function liveRequestSession(client, interaction, token) {
   const session = sessions.get(token);
   if (!session || session.expiresAt <= Date.now()) {
     if (session) sessions.delete(token);
-    return { error: 'This request management session expired. Open Manage Requests again.' };
+    return { error: 'This request management session expired. Open Manage My Request again.' };
   }
   if (
     session.ownerId !== interaction.user.id ||
@@ -98,7 +96,9 @@ function liveRequestSession(client, interaction, token) {
 }
 
 async function buildRequestManagementView(client, session, notice = '') {
-  const { requests, ranks } = await prioritizedPendingRequests(client);
+  const snapshot = await prioritizedPendingRequests(client);
+  const requests = snapshot.requests.filter(request => String(request.userId) === session.ownerId);
+  const ranks = snapshot.ranks;
   const pageCount = Math.max(1, Math.ceil(requests.length / 25));
   session.page = Math.max(0, Math.min(session.page, pageCount - 1));
   if (session.selectedRequestId && !requests.some(request => request.id === session.selectedRequestId)) {
@@ -144,12 +144,14 @@ function requestEditModal(customId, request) {
 
 async function openMemberRequestManager(client, interaction) {
   const error = managementSessionError(client, interaction);
-  if (error) return interaction.reply(v2Reply(container('Manage Requests', error, 0xed4245), true));
+  if (error) return interaction.reply(v2Reply(container('Manage My Request', error, 0xed4245), true));
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
   try {
-    const { requests, ranks } = await prioritizedPendingRequests(client);
+    const snapshot = await prioritizedPendingRequests(client);
+    const requests = snapshot.requests.filter(request => String(request.userId) === interaction.user.id);
+    const { ranks } = snapshot;
     if (!requests.length) {
-      return interaction.editReply(v2Reply(container('Manage Requests', 'There are no pending Member Services requests.', 0x95a5a6), true));
+      return interaction.editReply(v2Reply(container('Manage My Request', 'You do not have a pending sell request to manage.', 0x95a5a6), true));
     }
     const sessions = getMemberRequestManagementSessions();
     const editContexts = getPendingRequestEditContexts();
@@ -190,7 +192,7 @@ async function openMemberRequestManager(client, interaction) {
     timer.unref?.();
   } catch (caught) {
     client.logger.error('Could not open Member Services request management:', caught);
-    return interaction.editReply(v2Reply(container('Manage Requests', 'Could not load requests. Please try again.', 0xed4245), true));
+    return interaction.editReply(v2Reply(container('Manage My Request', 'Could not load your request. Please try again.', 0xed4245), true));
   }
 }
 
@@ -206,7 +208,7 @@ async function submitManagedRequestEdit(client, interaction, sessionToken, editT
     context.channelId !== interaction.channelId || !session || session.ownerId !== interaction.user.id ||
     session.guildId !== interaction.guildId || session.channelId !== interaction.channelId ||
     session.expiresAt <= Date.now()
-  ) return interaction.reply(v2Reply(container('Edit Request', 'This edit form expired or does not belong to you. Reopen Manage Requests.', 0xed4245), true));
+  ) return interaction.reply(v2Reply(container('Edit Request', 'This edit form expired or does not belong to you. Reopen Manage My Request.', 0xed4245), true));
   if (context.processing) return interaction.reply(v2Reply(container('Edit Request', 'This request is already being updated.', 0xf1c40f), true));
 
   let amount;
@@ -220,7 +222,7 @@ async function submitManagedRequestEdit(client, interaction, sessionToken, editT
   context.processing = true;
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
   try {
-    const updated = await updateSellRequest(client, context.requestId, amount, interaction.user.id, context.expected);
+    const updated = await updateSellRequest(client, context.requestId, amount, interaction.user.id, context.expected, interaction.user.id);
     contexts.delete(editToken);
     session.selectedRequestId = updated.id;
     try {
@@ -241,11 +243,12 @@ async function submitManagedRequestEdit(client, interaction, sessionToken, editT
 async function manageMemberRequest(client, interaction, parts) {
   const token = parts[2];
   const { session, error } = liveRequestSession(client, interaction, token);
-  if (error) return interaction.reply(v2Reply(container('Manage Requests', error, 0xed4245), true));
+  if (error) return interaction.reply(v2Reply(container('Manage My Request', error, 0xed4245), true));
   const action = parts[1];
 
   if (action === 'manage-select' && interaction.isStringSelectMenu()) {
-    const snapshot = await prioritizedPendingRequests(client);
+    const all = await prioritizedPendingRequests(client);
+    const snapshot = { ...all, requests: all.requests.filter(request => String(request.userId) === session.ownerId) };
     const request = snapshot.requests.slice(session.page * 25, session.page * 25 + 25).find(item => item.id === interaction.values[0]);
     if (!request) {
       session.selectedRequestId = null;
@@ -272,7 +275,8 @@ async function manageMemberRequest(client, interaction, parts) {
   }
 
   if (action === 'manage-edit' && interaction.isButton()) {
-    const { requests } = await prioritizedPendingRequests(client);
+    const { requests: allRequests } = await prioritizedPendingRequests(client);
+    const requests = allRequests.filter(item => String(item.userId) === session.ownerId);
     const request = requests.find(item => item.id === session.selectedRequestId);
     if (!request) return interaction.update({ components: [await buildRequestManagementView(client, session, 'Select a pending request before editing.')], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } });
     const editToken = randomUUID().replace(/-/g, '');
@@ -293,7 +297,8 @@ async function manageMemberRequest(client, interaction, parts) {
   }
 
   if (action === 'manage-delete' && interaction.isButton()) {
-    const { requests } = await prioritizedPendingRequests(client);
+    const { requests: allRequests } = await prioritizedPendingRequests(client);
+    const requests = allRequests.filter(item => String(item.userId) === session.ownerId);
     const request = requests.find(item => item.id === session.selectedRequestId);
     if (!request) return interaction.update({ components: [await buildRequestManagementView(client, session, 'Select a pending request before deleting.')], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } });
     session.deleteExpected = sellRequestSnapshot(request);
@@ -312,7 +317,7 @@ async function manageMemberRequest(client, interaction, parts) {
     if (!session.confirmingDelete || !session.selectedRequestId || !session.deleteExpected) return interaction.reply(v2Reply(container('Manage Requests', 'This delete confirmation is no longer active.', 0xed4245), true));
     await interaction.deferUpdate();
     try {
-      const deleted = await deleteSellRequest(client, session.selectedRequestId, session.deleteExpected);
+      const deleted = await deleteSellRequest(client, session.selectedRequestId, session.deleteExpected, interaction.user.id);
       session.selectedRequestId = null;
       session.deleteExpected = null;
       session.confirmingDelete = false;

@@ -54,7 +54,7 @@ function memberServicesPanel() {
   const row = new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId('member:raid').setLabel('Raid').setEmoji('⚔️').setStyle(ButtonStyle.Danger),
     new ButtonBuilder().setCustomId('member:sell').setLabel('Sell Request').setEmoji('💰').setStyle(ButtonStyle.Success),
-    new ButtonBuilder().setCustomId('member:manage-requests').setLabel('Manage Requests').setEmoji('🛠️').setStyle(ButtonStyle.Secondary)
+    new ButtonBuilder().setCustomId('member:manage-requests').setLabel('Manage My Request').setEmoji('🛠️').setStyle(ButtonStyle.Secondary)
   );
   return container(
     'Member Services',
@@ -118,11 +118,11 @@ function memberRequestManagementPanel(requests, page, total, ranks, sessionToken
     };
   });
   const builder = new ContainerBuilder().setAccentColor(0x5865f2)
-    .addTextDisplayComponents(new TextDisplayBuilder().setContent('# Manage Member Services Requests'))
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent('# Manage My Sell Request'))
     .addSeparatorComponents(new SeparatorBuilder());
   if (notice) builder.addTextDisplayComponents(new TextDisplayBuilder().setContent(`**${notice}**`));
   builder.addTextDisplayComponents(new TextDisplayBuilder().setContent(
-    `Page **${safePage + 1}/${pageCount}** · **${total}** pending requests\nSelect a request to edit or delete it.`
+    `Page **${safePage + 1}/${pageCount}** · **${total}** pending request${total === 1 ? '' : 's'}\nSelect your request to edit or delete it.`
   ));
   if (options.length) {
     builder.addActionRowComponents(new ActionRowBuilder().addComponents(

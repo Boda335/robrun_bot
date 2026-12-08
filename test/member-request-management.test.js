@@ -84,11 +84,11 @@ async function createRequest(client, userId, username, amount) {
   }, amount);
 }
 
-async function openManager(client, sessions = getMemberRequestManagementSessions()) {
+async function openManager(client, owner = client.user, sessions = getMemberRequestManagementSessions()) {
   const panel = memberServicesPanel().toJSON();
-  expect(panel.components.find(component => component.type === 1).components[2].label).toBe('Manage Requests');
+  expect(panel.components.find(component => component.type === 1).components[2].label).toBe('Manage My Request');
   await saveMemberPanel(client, GUILD_ID, CHANNEL_ID, PANEL_ID);
-  const { interaction, recorded } = makeInteraction(client, 'member:manage-requests', { messageId: PANEL_ID });
+  const { interaction, recorded } = makeInteraction(client, 'member:manage-requests', { messageId: PANEL_ID, user: owner });
   await memberHandler.action(client, interaction);
   const payload = recorded.followUp;
   expect(payload.flags & MessageFlags.IsComponentsV2).toBeTruthy();
@@ -121,15 +121,18 @@ describe('Member Services request management', () => {
       .toBe(new Set(view.components.map(component => component.components || []).flat().map(component => component.custom_id).filter(Boolean)).size);
   });
 
-  it('opens an admin-only Components V2 request list and selects an existing request', async () => {
+  it('opens a member-only Components V2 request list and excludes every other member request', async () => {
     const client = makeClient();
-    const { request } = await createRequest(client, '10000000000000002', 'PlayerOne', 500);
-    const { token, panel } = await openManager(client);
+    const owner = { id: '10000000000000002', username: 'PlayerOne', globalName: 'PlayerOne' };
+    const { request } = await createRequest(client, owner.id, owner.username, 500);
+    await createRequest(client, '10000000000000003', 'PlayerTwo', 700);
+    const { token, panel } = await openManager(client, owner);
     const menu = panel.components.find(component => component.type === 1).components[0];
     expect(menu.options[0].value).toBe(request.id);
+    expect(menu.options).toHaveLength(1);
 
     const { interaction, recorded } = managementInteraction(client, token, menu.custom_id, {
-      kind: 'select', values: [request.id],
+      kind: 'select', values: [request.id], user: owner,
     });
     await memberHandler.action(client, interaction);
     const updated = recorded.update.components[0].toJSON();
@@ -139,14 +142,15 @@ describe('Member Services request management', () => {
 
   it('edits the selected request in place and preserves its ID and user/team relationships', async () => {
     const client = makeClient();
-    const { request } = await createRequest(client, '10000000000000002', 'PlayerOne', 500);
-    const { token, panel } = await openManager(client);
+    const owner = { id: '10000000000000002', username: 'PlayerOne', globalName: 'PlayerOne' };
+    const { request } = await createRequest(client, owner.id, owner.username, 500);
+    const { token, panel } = await openManager(client, owner);
     const menu = panel.components.find(component => component.type === 1).components[0];
-    const select = managementInteraction(client, token, menu.custom_id, { kind: 'select', values: [request.id] });
+    const select = managementInteraction(client, token, menu.custom_id, { kind: 'select', values: [request.id], user: owner });
     await memberHandler.action(client, select.interaction);
     const selectedPanel = select.recorded.update.components[0].toJSON();
     const editButton = selectedPanel.components.flatMap(component => component.components || []).find(button => button.custom_id.startsWith('member:manage-edit:'));
-    const edit = managementInteraction(client, token, editButton.custom_id);
+    const edit = managementInteraction(client, token, editButton.custom_id, { user: owner });
     await memberHandler.action(client, edit.interaction);
     expect(edit.recorded.modal.components[0].component.value).toBe('500');
 
@@ -158,7 +162,7 @@ describe('Member Services request management', () => {
     };
     try {
       const modal = managementInteraction(client, token, edit.recorded.modal.custom_id, {
-        kind: 'modal', messageId: null, fields: { getTextInputValue: () => '750' },
+        kind: 'modal', messageId: null, user: owner, fields: { getTextInputValue: () => '750' },
       });
       await memberHandler.action(client, modal.interaction);
       const saved = (await getState(client)).pending[0];
@@ -176,39 +180,49 @@ describe('Member Services request management', () => {
     const client = makeClient();
     const first = await createRequest(client, '10000000000000002', 'PlayerOne', 500);
     const second = await createRequest(client, '10000000000000003', 'PlayerTwo', 700);
-    const { token, panel } = await openManager(client);
+    const owner = { id: first.request.userId, username: 'PlayerOne', globalName: 'PlayerOne' };
+    const { token, panel } = await openManager(client, owner);
     const menu = panel.components.find(component => component.type === 1).components[0];
-    const select = managementInteraction(client, token, menu.custom_id, { kind: 'select', values: [first.request.id] });
+    const select = managementInteraction(client, token, menu.custom_id, { kind: 'select', values: [first.request.id], user: owner });
     await memberHandler.action(client, select.interaction);
     const selectedPanel = select.recorded.update.components[0].toJSON();
     const deleteButton = selectedPanel.components.flatMap(component => component.components || []).find(button => button.custom_id.startsWith('member:manage-delete:'));
 
-    const cancelFlow = managementInteraction(client, token, deleteButton.custom_id);
+    const cancelFlow = managementInteraction(client, token, deleteButton.custom_id, { user: owner });
     await memberHandler.action(client, cancelFlow.interaction);
     const confirmation = cancelFlow.recorded.update.components[0].toJSON();
     expect(confirmation.components[0].content).toContain('Permanently delete');
     const cancelButton = confirmation.components.flatMap(component => component.components || []).find(button => button.label === 'Cancel');
-    const cancel = managementInteraction(client, token, cancelButton.custom_id);
+    const cancel = managementInteraction(client, token, cancelButton.custom_id, { user: owner });
     await memberHandler.action(client, cancel.interaction);
     expect((await getState(client)).pending).toHaveLength(2);
 
-    const deleteAgain = managementInteraction(client, token, deleteButton.custom_id);
+    const deleteAgain = managementInteraction(client, token, deleteButton.custom_id, { user: owner });
     await memberHandler.action(client, deleteAgain.interaction);
     const confirmPayload = deleteAgain.recorded.update.components[0].toJSON();
     const confirmButton = confirmPayload.components.flatMap(component => component.components || []).find(button => button.label === 'Confirm Delete');
-    const confirm = managementInteraction(client, token, confirmButton.custom_id);
+    const confirm = managementInteraction(client, token, confirmButton.custom_id, { user: owner });
     await memberHandler.action(client, confirm.interaction);
     expect((await getState(client)).pending.map(item => item.id)).toEqual([second.request.id]);
     expect(confirm.recorded.editReply.components[0].toJSON().components.map(component => component.content || '').join('\n')).toContain('Deleted the request');
   });
 
-  it('rejects unauthorized administrators from opening or changing requests', async () => {
+  it('allows members to open their own request and prevents another member from using that session', async () => {
     const client = makeClient();
-    await createRequest(client, '10000000000000002', 'PlayerOne', 500);
+    const owner = { id: '10000000000000002', username: 'PlayerOne', globalName: 'PlayerOne' };
+    const { request } = await createRequest(client, owner.id, owner.username, 500);
+    await createRequest(client, '10000000000000003', 'PlayerTwo', 700);
     await saveMemberPanel(client, GUILD_ID, CHANNEL_ID, PANEL_ID);
-    const denied = makeInteraction(client, 'member:manage-requests', { messageId: PANEL_ID, unauthorized: true });
+    const opened = makeInteraction(client, 'member:manage-requests', { messageId: PANEL_ID, user: owner });
+    await memberHandler.action(client, opened.interaction);
+    const menu = opened.recorded.followUp.components[0].toJSON().components.find(component => component.type === 1).components[0];
+    const [token] = [...getMemberRequestManagementSessions().entries()].find(([, session]) => session.ownerId === owner.id);
+    expect(menu.options.map(option => option.value)).toEqual([request.id]);
+
+    const other = { id: '10000000000000003', username: 'PlayerTwo', globalName: 'PlayerTwo' };
+    const denied = managementInteraction(client, token, menu.custom_id, { kind: 'select', values: [request.id], user: other });
     await memberHandler.action(client, denied.interaction);
     expect(denied.recorded.reply.flags & MessageFlags.Ephemeral).toBeTruthy();
-    expect((await getState(client)).pending).toHaveLength(1);
+    expect((await getState(client)).pending).toHaveLength(2);
   });
 });
