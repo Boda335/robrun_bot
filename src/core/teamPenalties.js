@@ -6,16 +6,7 @@ const { formatAmount } = require('./formatters');
 const notificationsInFlight = new Map();
 
 function penaltyNotificationView(team, penalty) {
-  return new ContainerBuilder().setAccentColor(0xe74c3c)
-    .addTextDisplayComponents(new TextDisplayBuilder().setContent(
-      `# New Team Penalty\n\n` +
-      `**Team:** #${team.number} ${team.name}\n` +
-      `**Team Leader:** <@${team.leaderId}>\n` +
-      `**Violation:** ${penalty.description}\n` +
-      `**Fine:** ${formatAmount(penalty.fineAmount)}\n` +
-      '**Status:** Unpaid\n\n' +
-      'Please contact the administration if you have questions about this penalty.'
-    ));
+  return new ContainerBuilder().setAccentColor(0xe74c3c).addTextDisplayComponents(new TextDisplayBuilder().setContent(`# New Team Penalty\n\n` + `**Team:** #${team.number} ${team.name}\n` + `**Team Leader:** <@${team.leaderId}>\n` + `**Violation:** ${penalty.description}\n` + `**Fine:** ${formatAmount(penalty.fineAmount)}\n` + '**Status:** Unpaid\n\n' + 'Please contact the administration if you have questions about this penalty.'));
 }
 
 async function notifyTeamLeaderOfPenalty(client, team, penalty) {
@@ -23,7 +14,7 @@ async function notifyTeamLeaderOfPenalty(client, team, penalty) {
   const inFlight = notificationsInFlight.get(penalty.id);
   if (inFlight) return inFlight;
   const task = (async () => {
-    const table = client.table('teams');
+    const table = await client.table('teams');
     table.cacheService?.delete(String(team.number));
     const latest = await table.get(String(team.number));
     const existingPenalty = latest?.penaltyHistory?.find(item => item.id === penalty.id);
@@ -53,8 +44,11 @@ async function notifyTeamLeaderOfPenalty(client, team, penalty) {
     return message;
   })();
   notificationsInFlight.set(penalty.id, task);
-  try { return await task; }
-  finally { notificationsInFlight.delete(penalty.id); }
+  try {
+    return await task;
+  } finally {
+    notificationsInFlight.delete(penalty.id);
+  }
 }
 
 module.exports = { notifyTeamLeaderOfPenalty, penaltyNotificationView };

@@ -8,20 +8,13 @@ const queues = new WeakMap();
 function teamMessageView(team) {
   const penalties = (team.penaltyHistory || []).filter(item => item.status === 'UNPAID');
   const active = penalties.length
-    ? penalties.slice(-12).map(item => `- ${String(item.description).slice(0, 180)} — ${formatAmount(item.fineAmount)} (Unpaid)`).join('\n') + (penalties.length > 12 ? `\n- And ${penalties.length - 12} more unpaid penalties` : '')
+    ? penalties
+        .slice(-12)
+        .map(item => `- ${String(item.description).slice(0, 180)} — ${formatAmount(item.fineAmount)} (Unpaid)`)
+        .join('\n') + (penalties.length > 12 ? `\n- And ${penalties.length - 12} more unpaid penalties` : '')
     : 'None';
   const members = team.members?.length ? team.members.map(id => `<@${id}>`).join(', ') : 'None';
-  return new ContainerBuilder().setAccentColor(0x5865f2)
-    .addTextDisplayComponents(new TextDisplayBuilder().setContent([
-      `# Team #${team.number} — ${team.name}`,
-      `**Leader:** <@${team.leaderId}>`,
-      `**Members:** ${members}`,
-      `**XP:** ${formatAmount(team.xp)}`,
-      `**Money:** ${formatAmount(team.money)}`,
-      `**Laundering:** ${formatAmount(team.laundering)}`,
-      `**Unpaid fines:** ${formatAmount(team.penalties)}`,
-      `**Active penalties:**\n${active}`,
-    ].join('\n\n')));
+  return new ContainerBuilder().setAccentColor(0x5865f2).addTextDisplayComponents(new TextDisplayBuilder().setContent([`# Team #${team.number} — ${team.name}`, `**Leader:** <@${team.leaderId}>`, `**Members:** ${members}`, `**XP:** ${formatAmount(team.xp)}`, `**Money:** ${formatAmount(team.money)}`, `**Laundering:** ${formatAmount(team.laundering)}`, `**Unpaid fines:** ${formatAmount(team.penalties)}`, `**Active penalties:**\n${active}`].join('\n\n')));
 }
 
 function updateQueue(client, teamNumber, task) {
@@ -38,7 +31,7 @@ function updateQueue(client, teamNumber, task) {
 
 async function syncTeamMessage(client, teamNumber) {
   return updateQueue(client, teamNumber, async () => {
-    const table = client.table('teams');
+    const table = await client.table('teams');
     table.cacheService?.delete(String(teamNumber));
     const team = await table.get(String(teamNumber));
     if (!team) return null;
@@ -109,7 +102,7 @@ async function syncTeamMessage(client, teamNumber) {
 }
 
 async function syncAllTeamMessages(client) {
-  const table = client.table('teams');
+  const table = await client.table('teams');
   const rows = await table.all('array');
   const results = await Promise.allSettled(rows.map(row => syncTeamMessage(client, row.value?.number ?? row.key)));
   const failed = results.filter(result => result.status === 'rejected');

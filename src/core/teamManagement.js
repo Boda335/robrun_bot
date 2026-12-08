@@ -58,15 +58,17 @@ function withTeamWriteLock(client, callback) {
   const db = client.db;
   const previous = writeTails.get(db) || Promise.resolve();
   let release;
-  const current = new Promise(resolve => { release = resolve; });
+  const current = new Promise(resolve => {
+    release = resolve;
+  });
   writeTails.set(db, current);
 
-  return previous.then(() => db.driver?.constructor?.name === 'JSONDriver'
-    ? withJsonFileLock(db.driver, callback)
-    : callback()).finally(() => {
-    release();
-    if (writeTails.get(db) === current) writeTails.delete(db);
-  });
+  return previous
+    .then(() => (db.driver?.constructor?.name === 'JSONDriver' ? withJsonFileLock(db.driver, callback) : callback()))
+    .finally(() => {
+      release();
+      if (writeTails.get(db) === current) writeTails.delete(db);
+    });
 }
 
 async function getTable(client, name) {
@@ -109,8 +111,7 @@ function normalizeTeam(team, key) {
   if (!Number.isSafeInteger(number) || number < 1) return null;
 
   const leaderId = String(team.leaderId || '');
-  const members = [...new Set((Array.isArray(team.members) ? team.members : []).map(String))]
-    .filter(memberId => memberId && memberId !== leaderId);
+  const members = [...new Set((Array.isArray(team.members) ? team.members : []).map(String))].filter(memberId => memberId && memberId !== leaderId);
   const numeric = (value, fallback = 0) => {
     const result = Number(value ?? fallback);
     return Number.isFinite(result) && result >= 0 ? result : fallback;
@@ -125,18 +126,20 @@ function normalizeTeam(team, key) {
     laundering: numeric(team.laundering),
     penalties: numeric(team.penalties ?? team.plants),
     penaltyHistory: Array.isArray(team.penaltyHistory)
-      ? team.penaltyHistory.filter(entry => entry && typeof entry.description === 'string').map((entry, index) => ({
-        ...entry,
-        id: String(entry.id || `legacy-${number}-${index + 1}`),
-        description: entry.description,
-        fineAmount: numeric(entry.fineAmount),
-        status: entry.status || (entry.addedBy ? 'LEGACY' : 'UNPAID'),
-        issuedBy: String(entry.issuedBy || entry.addedBy || ''),
-        createdAt: entry.createdAt ? new Date(entry.createdAt) : new Date(0),
-        paidBy: entry.paidBy ? String(entry.paidBy) : null,
-        paidAt: entry.paidAt ? new Date(entry.paidAt) : null,
-        paymentHistory: Array.isArray(entry.paymentHistory) ? entry.paymentHistory : [],
-      }))
+      ? team.penaltyHistory
+          .filter(entry => entry && typeof entry.description === 'string')
+          .map((entry, index) => ({
+            ...entry,
+            id: String(entry.id || `legacy-${number}-${index + 1}`),
+            description: entry.description,
+            fineAmount: numeric(entry.fineAmount),
+            status: entry.status || (entry.addedBy ? 'LEGACY' : 'UNPAID'),
+            issuedBy: String(entry.issuedBy || entry.addedBy || ''),
+            createdAt: entry.createdAt ? new Date(entry.createdAt) : new Date(0),
+            paidBy: entry.paidBy ? String(entry.paidBy) : null,
+            paidAt: entry.paidAt ? new Date(entry.paidAt) : null,
+            paymentHistory: Array.isArray(entry.paymentHistory) ? entry.paymentHistory : [],
+          }))
       : [],
     xp: numeric(team.xp),
     createdBy: String(team.createdBy || leaderId),
@@ -164,7 +167,11 @@ async function listTeams(client) {
 
 function parseCounter(value) {
   if (typeof value === 'string') {
-    try { return JSON.parse(value); } catch { return null; }
+    try {
+      return JSON.parse(value);
+    } catch {
+      return null;
+    }
   }
   return value;
 }
@@ -173,7 +180,9 @@ async function allocateJsonCounter(driver, minimumSequence) {
   const filename = path.resolve(driver.path);
   await fs.mkdir(path.dirname(filename), { recursive: true });
   let data = {};
-  try { data = JSON.parse(await fs.readFile(filename, 'utf8')); } catch (error) {
+  try {
+    data = JSON.parse(await fs.readFile(filename, 'utf8'));
+  } catch (error) {
     if (error.code !== 'ENOENT') throw error;
   }
   const counterRows = data[COUNTER_TABLE] || {};
@@ -192,8 +201,7 @@ async function allocateSqliteCounter(driver, minimumSequence) {
     const row = db.prepare('SELECT value FROM teamCounters WHERE key = ?').get('team');
     const prior = parseCounter(row?.value);
     const sequence = Math.max(Number(prior?.seq) || 0, minimumSequence) + 1;
-    db.prepare('INSERT OR REPLACE INTO teamCounters (key, value) VALUES (?, ?)')
-      .run('team', JSON.stringify({ _id: 'team', seq: sequence }));
+    db.prepare('INSERT OR REPLACE INTO teamCounters (key, value) VALUES (?, ?)').run('team', JSON.stringify({ _id: 'team', seq: sequence }));
     return sequence;
   });
   return allocate.immediate();
@@ -220,13 +228,17 @@ async function allocateMysqlCounter(driver, minimumSequence) {
 
 async function allocateMongoCounter(driver, minimumSequence) {
   const collection = driver.db.collection(COUNTER_TABLE);
-  const pipeline = [{ $set: {
-    key: { $literal: 'team' },
-    value: {
-      _id: { $literal: 'team' },
-      seq: { $add: [{ $max: [{ $ifNull: ['$value.seq', 0] }, minimumSequence] }, 1] },
+  const pipeline = [
+    {
+      $set: {
+        key: { $literal: 'team' },
+        value: {
+          _id: { $literal: 'team' },
+          seq: { $add: [{ $max: [{ $ifNull: ['$value.seq', 0] }, minimumSequence] }, 1] },
+        },
+      },
     },
-  } }];
+  ];
   let result;
   try {
     result = await collection.findOneAndUpdate({ key: 'team' }, pipeline, { upsert: true, returnDocument: 'after' });
@@ -244,10 +256,14 @@ async function allocateNextTeamNumber(client, minimumSequence = 0) {
   const table = await getTable(client, COUNTER_TABLE);
   const driver = client.db.driver;
   switch (driver?.constructor?.name) {
-    case 'JSONDriver': return allocateJsonCounter(driver, minimumSequence);
-    case 'SQLiteDriver': return allocateSqliteCounter(driver, minimumSequence);
-    case 'MySQLDriver': return allocateMysqlCounter(driver, minimumSequence);
-    case 'MongoDBDriver': return allocateMongoCounter(driver, minimumSequence);
+    case 'JSONDriver':
+      return allocateJsonCounter(driver, minimumSequence);
+    case 'SQLiteDriver':
+      return allocateSqliteCounter(driver, minimumSequence);
+    case 'MySQLDriver':
+      return allocateMysqlCounter(driver, minimumSequence);
+    case 'MongoDBDriver':
+      return allocateMongoCounter(driver, minimumSequence);
     default: {
       // GoodDB's generic add() is synchronous and the service write lock
       // serializes it for any other in-process driver supported by the client.
@@ -407,7 +423,9 @@ async function changeLeader(client, number, userId) {
 }
 
 async function recordPenalty(client, number, description, fineAmount, addedBy) {
-  const text = String(description || '').trim().replace(/\s+/g, ' ');
+  const text = String(description || '')
+    .trim()
+    .replace(/\s+/g, ' ');
   if (text.length < 3 || text.length > 500) throw new Error('Enter a violation description between 3 and 500 characters.');
   const fine = Number(fineAmount);
   if (!Number.isFinite(fine) || fine <= 0 || fine > Number.MAX_SAFE_INTEGER) throw new Error('Fine amount must be a positive number.');
