@@ -11,7 +11,6 @@ const SQLITE_PATH = path.join(DATABASE_DIR, 'database.sqlite');
 
 function ensureDatabaseDir() {
   fs.mkdirSync(DATABASE_DIR, { recursive: true });
-  if (!fs.existsSync(JSON_PATH)) fs.writeFileSync(JSON_PATH, '{}');
 }
 
 const DEFAULT_OPTIONS = {

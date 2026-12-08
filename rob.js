@@ -23,10 +23,10 @@ const client = new NEXUS({
   database: {
     // ! if use database_type "JSON" Default path in @root/database/database.json
     // ! if use database_type "Sqlite" Default path in @root/database/database.sqlite
-    database_type: "MONGODB", // @forgecord-database-type
+    database_type: "JSON", // @forgecord-database-type
     MongoDB: {
-      database: "RobRun", // you can change the database name
-      uri: process.env.mongodb_uri || "mongodb://localhost:27017", // your mongodb uri
+      database: "Forgecord", // you can change the database name
+      uri: "mongodb://127.0.0.1:27017",
     },
     // ! if use database_type "MySQL"
     MySQL: {

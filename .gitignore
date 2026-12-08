@@ -20,6 +20,3 @@ data/database.sqlite
 database/database.json
 database/database.sqlite
 data/*
-.env
-.env.*
-!.env.example

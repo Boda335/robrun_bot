@@ -4,7 +4,3 @@ services:
     restart: unless-stopped
     env_file:
       - .env
-    volumes:
-      - ./database:/app/database
-      - ./logs:/app/logs
-      - ./data:/app/data

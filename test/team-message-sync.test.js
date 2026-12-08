@@ -47,7 +47,7 @@ describe('persistent team information messages', () => {
       }),
     };
     const client = {
-      db: {},
+      db: { table: async () => table },
       config: { TEAM_INFO_CHANNEL_ID: channel.id },
       user: { id: '777777777777777777' },
       channels: { fetch: vi.fn(async () => channel) },

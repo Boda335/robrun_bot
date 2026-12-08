@@ -8,7 +8,7 @@ const ms = require('ms');
  */
 module.exports = {
   name: 'reload',
-  description: 'Reload commands, events, and components without restarting the bot',
+  description: 'إعادة تحميل الأوامر والأحداث والمكونات دون إعادة تشغيل البوت',
   cooldown: ms('10s'),
   category: 'OWNER',
   botPermissions: [],
@@ -17,12 +17,12 @@ module.exports = {
   options: [
     {
       name: 'commands',
-      description: 'Reload all commands and components',
+      description: 'إعادة تحميل جميع الأوامر والمكونات',
       type: ApplicationCommandOptionType.SubcommandGroup,
       options: [
         {
           name: 'all',
-          description: 'Reload all handlers',
+          description: 'إعادة تحميل جميع المعالجات',
           type: ApplicationCommandOptionType.Subcommand,
         },
       ],

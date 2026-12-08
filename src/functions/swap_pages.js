@@ -9,7 +9,7 @@ function pageText(page, index, total) {
   if (page?.toJSON) page = page.toJSON();
   const data = page?.data || page || {};
   const content = [data.title ? `# ${data.title}` : '', data.description || '', ...(data.fields || []).map(field => `**${field.name}**\n${field.value}`)].filter(Boolean).join('\n\n');
-  return `${content || 'There is no information on this page.'}\n\n-# Page ${index + 1} of ${total}`;
+  return `${content || 'لا توجد معلومات لهذه الصفحة.'}\n\n-# الصفحة ${index + 1} من ${total}`;
 }
 
 function pageView(page, index, total, row) {
@@ -20,23 +20,23 @@ function pageView(page, index, total, row) {
 }
 
 async function swap_pages(interaction, pages) {
-  const safePages = Array.isArray(pages) && pages.length ? pages : ['There are no pages to display.'];
+  const safePages = Array.isArray(pages) && pages.length ? pages : ['لا توجد صفحات لعرضها.'];
   let currentPage = 0;
   const buttons = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setStyle(ButtonStyle.Secondary).setCustomId('0').setLabel('First').setDisabled(true),
-    new ButtonBuilder().setStyle(ButtonStyle.Secondary).setCustomId('1').setLabel('Previous').setDisabled(true),
-    new ButtonBuilder().setStyle(ButtonStyle.Danger).setCustomId('2').setLabel('Close'),
-    new ButtonBuilder().setStyle(ButtonStyle.Secondary).setCustomId('3').setLabel('Next').setDisabled(safePages.length < 2),
-    new ButtonBuilder().setStyle(ButtonStyle.Secondary).setCustomId('4').setLabel('Last').setDisabled(safePages.length < 2),
+    new ButtonBuilder().setStyle(ButtonStyle.Secondary).setCustomId('0').setLabel('الأولى').setDisabled(true),
+    new ButtonBuilder().setStyle(ButtonStyle.Secondary).setCustomId('1').setLabel('السابق').setDisabled(true),
+    new ButtonBuilder().setStyle(ButtonStyle.Danger).setCustomId('2').setLabel('إغلاق'),
+    new ButtonBuilder().setStyle(ButtonStyle.Secondary).setCustomId('3').setLabel('التالي').setDisabled(safePages.length < 2),
+    new ButtonBuilder().setStyle(ButtonStyle.Secondary).setCustomId('4').setLabel('الأخيرة').setDisabled(safePages.length < 2),
   );
   const render = page => pageView(safePages[page], page, safePages.length, buttons);
   if (!interaction.deferred && !interaction.replied) await interaction.deferReply();
-  const swapMessage = await sendPanelFollowUp(interaction, { components: [render(0)], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } }, 'Preparing pages.');
+  const swapMessage = await sendPanelFollowUp(interaction, { components: [render(0)], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } }, 'جارٍ تجهيز الصفحات.');
   const collector = swapMessage.createMessageComponentCollector({ time: 120_000 });
   collector.on('collect', async component => {
     try {
-      if (component.user.id !== interaction.user?.id) return await component.reply({ content: 'This list is not for you.', flags: MessageFlags.Ephemeral });
-      if (!component.isButton()) return await component.reply({ content: 'This action is invalid.', flags: MessageFlags.Ephemeral });
+      if (component.user.id !== interaction.user?.id) return await component.reply({ content: 'هذه القائمة ليست مخصصة لك.', flags: MessageFlags.Ephemeral });
+      if (!component.isButton()) return await component.reply({ content: 'هذا الإجراء غير صالح.', flags: MessageFlags.Ephemeral });
       await component.deferUpdate();
       if (component.customId === '2') return collector.stop('closed');
       if (component.customId === '0') currentPage = 0;

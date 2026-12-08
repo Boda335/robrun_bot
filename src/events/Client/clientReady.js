@@ -25,22 +25,18 @@ module.exports = {
     }
 
     await client.DBConnect();
-    for (const [key, description] of [
-      ['TEAM_INFO_CHANNEL_ID', 'team information messages'],
-      ['HOUSE_INFO_CHANNEL_ID', 'house information messages'],
-    ]) {
-      const configured = key === 'HOUSE_INFO_CHANNEL_ID'
-        ? client.config?.HOUSE_INFO_CHANNEL_ID || client.config?.HOUSE_NOTIFICATION_CHANNEL_ID
-        : client.config?.[key];
-      if (!/^\d{15,25}$/.test(String(configured || '').trim())) {
-        client.logger.warn(`${key} is not configured; ${description} will not be published until it is set.`);
-      }
-    }
-    const [teamSync, houseSync] = await Promise.all([
+    const [teamSync, houseSync] = await Promise.allSettled([
       syncAllTeamMessages(client),
       syncAllHouseMessages(client),
     ]);
-    client.logger.info(`Message synchronization finished: ${teamSync.synchronized} teams, ${houseSync.synchronized} houses; ${teamSync.failed + houseSync.failed} failed.`);
+    if (teamSync.status === 'fulfilled') {
+      const result = teamSync.value;
+      client.logger.info(`Team information synchronization finished: ${result.synchronized} updated, ${result.cleaned || 0} stale messages cleaned, ${result.failed} failed.`);
+    } else client.logger.error('Team information synchronization failed:', teamSync.reason);
+    if (houseSync.status === 'fulfilled') {
+      const result = houseSync.value;
+      client.logger.info(`House information synchronization finished: ${result.synchronized} updated, ${result.failed} failed.`);
+    } else client.logger.error('House information synchronization failed:', houseSync.reason);
     await registerSlashCommands(client);
 
     client.logger.info(`Bot logged in successfully! Username: ${client.user.tag} | ID: ${client.user.id}`);

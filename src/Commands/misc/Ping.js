@@ -5,7 +5,7 @@ const i18nManager = require('@base/i18n.js');
  */
 module.exports = {
   name: 'ping',
-  description: 'Check the bot connection and latency',
+  description: 'اختبر اتصال البوت واعرض زمن الاستجابة',
   cooldown: 10,
   category: 'misc',
   botPermissions: ['SendMessages'],

@@ -7,7 +7,7 @@ const i18nManager = require('@base/i18n.js');
  */
 module.exports = {
   name: 'help',
-  description: 'View help and bot commands',
+  description: 'عرض المساعدة وأوامر البوت',
   cooldown: 10,
   category: 'misc',
   botPermissions: ['SendMessages'],

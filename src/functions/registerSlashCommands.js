@@ -1,6 +1,7 @@
 const NEXUS = require('../handlers/Nexus.js');
 const { Logger } = require('../core/logger');
 const { InteractionContextType, ApplicationIntegrationType, ApplicationCommandType } = require('discord.js');
+const i18n = require('@base/i18n.js');
 
 /**
  * @param {NEXUS} client
@@ -22,10 +23,31 @@ async function registerSlashCommands(client) {
     // userInstall=false/undefined -> app must be added to a server (Guild Install)
     const integrationTypes = cmd.userInstall ? [ApplicationIntegrationType.UserInstall] : [ApplicationIntegrationType.GuildInstall];
 
+    const localizeOptions = options =>
+      (options || []).map(option => {
+        const localized = {
+          ...option,
+          description_localizations: i18n.getLocalizations(`commands.${cmd.name}.${option.name}`),
+        };
+
+        if (!Object.keys(localized.description_localizations).length) {
+          delete localized.description_localizations;
+        }
+
+        if (Array.isArray(option.options)) {
+          localized.options = localizeOptions(option.options);
+        }
+
+        return localized;
+      });
+
+    const descriptionLocalizations = i18n.getLocalizations(`commands.${cmd.name}.description`);
+
     const commandData = {
       name: cmd.name,
       description: cmd.description,
-      options: cmd.options,
+      ...(Object.keys(descriptionLocalizations).length ? { description_localizations: descriptionLocalizations } : {}),
+      options: localizeOptions(cmd.options),
       type: cmd.type || 1,
       contexts,
       integration_types: integrationTypes,

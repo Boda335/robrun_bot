@@ -12,7 +12,7 @@ const { sendPanelFollowUp } = require('../../core/interactionResponses');
 
 module.exports = {
   name: 'botinfo',
-  description: 'View bot statistics',
+  description: 'عرض إحصائيات البوت',
   cooldown: ms('1m'),
   category: 'misc',
   botPermissions: ['SendMessages'],
@@ -34,7 +34,7 @@ module.exports = {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const i18n = await i18nManager.getForUser(interaction.user.id);
     const panel = await getBotStats(client, interaction.guild, interaction.user, i18n);
-    await sendPanelFollowUp(interaction, { components: [panel], flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral, allowedMentions: { parse: [] } }, 'Preparing bot information.');
+    await sendPanelFollowUp(interaction, { components: [panel], flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral, allowedMentions: { parse: [] } }, 'جارٍ تجهيز معلومات البوت.');
   },
 };
 
@@ -45,9 +45,9 @@ async function getBotStats(client, guild, user, i18n) {
       `**${i18n.t('stats.memory')}:** ${formatBytes(memory.used)} / ${formatBytes(memory.total)}`,
       `**${i18n.t('stats.uptime')}:** <t:${Math.floor((Date.now() - client.uptime) / 1000)}:R>`,
       `**${i18n.t('stats.version')}:** ${pkg.version}`,
-      `**${i18n.t('stats.servers')}:** ${client.guilds.cache.size.toLocaleString('en-US')}`,
-      `**${i18n.t('stats.users')}:** ${client.guilds.cache.reduce((total, item) => total + item.memberCount, 0).toLocaleString('en-US')}`,
-      `**${i18n.t('stats.channels')}:** ${client.channels.cache.size.toLocaleString('en-US')}`,
+      `**${i18n.t('stats.servers')}:** ${client.guilds.cache.size.toLocaleString('ar')}`,
+      `**${i18n.t('stats.users')}:** ${client.guilds.cache.reduce((total, item) => total + item.memberCount, 0).toLocaleString('ar')}`,
+      `**${i18n.t('stats.channels')}:** ${client.channels.cache.size.toLocaleString('ar')}`,
       `**${i18n.t('stats.discordjs')}:** v${version}`,
       `**${i18n.t('stats.node')}:** ${process.version}`,
       `**${i18n.t('stats.ping')}:** ${client.ws.ping}ms`,
@@ -55,12 +55,12 @@ async function getBotStats(client, guild, user, i18n) {
       `**${i18n.t('stats.arch')}:** ${osInfo.arch}`,
       `**${i18n.t('stats.platform')}:** ${osInfo.platform}`,
       `**${i18n.t('stats.cpu')}:** ${cpu.brand}`,
-      `**Requested by:** ${user}`,
+      `**طلب بواسطة:** ${user}`,
     ];
     return new ContainerBuilder().setAccentColor(0x5865f2)
       .addTextDisplayComponents(new TextDisplayBuilder().setContent(`# ${i18n.t('stats.title')}\n\n${lines.join('\n')}`));
   } catch (error) {
-    Logger.error('Could not load bot statistics:', error);
+    Logger.error('تعذر تحميل إحصائيات البوت:', error);
     return new ContainerBuilder().setAccentColor(0xed4245)
       .addTextDisplayComponents(new TextDisplayBuilder().setContent(i18n.t('stats.unavailable')));
   }

@@ -74,7 +74,7 @@ describe('Member Services selling priority and persistence', () => {
     const created = await createSellRequest(client, interaction, 500);
     expect(created.team).toBeNull();
     expect(created.request).toMatchObject({ userId: client.user.id, teamNumber: null, amount: 500, status: 'pending' });
-    await expect(createSellRequest(client, interaction, 700)).rejects.toThrow(/already have a pending selling request/i);
+    await expect(createSellRequest(client, interaction, 700)).rejects.toThrow(/طلب بيع قيد الانتظار بالفعل/i);
     expect((await getState(client)).pending).toHaveLength(1);
   });
 
@@ -183,7 +183,7 @@ describe('Member Services selling priority and persistence', () => {
       channelId: session.channelId,
       inGuild: () => true,
       isModalSubmit: () => true,
-      fields: { getTextInputValue: () => '30m' },
+      fields: { getTextInputValue: () => '20:30' },
       async deferReply() {},
       async editReply(payload) { response.push(payload); },
       async reply() {},
@@ -195,7 +195,7 @@ describe('Member Services selling priority and persistence', () => {
     }
     expect((await getState(client)).pending).toHaveLength(0);
     expect((await getState(client)).sessions[0].requests.map(request => request.id)).toEqual([first.request.id, second.request.id]);
-    expect(response[0].components[0].toJSON().components[0].content).toContain('Selling Session Finalized');
+    expect(response[0].components[0].toJSON().components[0].content).toContain('تم إنهاء جلسة البيع');
     expect(sessions.has(panelMessageId)).toBe(false);
     expect(contexts.has(token)).toBe(false);
   });
@@ -250,13 +250,13 @@ describe('Member Services Components V2 views', () => {
     const sections = review.components.filter(component => component.type === 9);
     expect(sections).toHaveLength(5);
     expect(sections[0].components[0].content).toContain('Player 0');
-    expect(sections[0].components[0].content).toContain('Team #1 test team · Rank 1');
-    expect(sections[0].components[0].content).toContain('Requested amount: **100**');
-    expect(sections[0].accessory.label).toBe('Selected');
+    expect(sections[0].components[0].content).toContain('الفريق #1 test team · الترتيب 1');
+    expect(sections[0].components[0].content).toContain('المبلغ المطلوب: **100**');
+    expect(sections[0].accessory.label).toBe('تم التحديد');
     expect(sections[0].accessory.custom_id).toBe('sell:toggle:request-0');
     expect(actionRows).toHaveLength(1);
-    expect(actionRows[0].components.map(component => component.label)).toEqual(['Previous', 'Next', 'Send']);
-    expect(review.components.find(component => component.type === 10 && component.content.includes('pending requests')).content).toContain('**1** selected');
+    expect(actionRows[0].components.map(component => component.label)).toEqual(['السابق', 'التالي', 'إرسال']);
+    expect(review.components.find(component => component.type === 10 && component.content.includes('طلبات قيد الانتظار')).content).toContain('**1** محدد');
     for (const count of [0, 5, 6, 10]) {
       const pageCount = Math.max(1, Math.ceil(count / 5));
       const allRequests = Array.from({ length: count }, (_, index) => ({

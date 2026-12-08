@@ -5,8 +5,8 @@ const os = require('node:os');
 const path = require('node:path');
 const { Collection, ComponentType, MessageFlags } = require('discord.js');
 const { GoodDB, JSONDriver } = require('good.db');
-const { addMember, changeLeader, changeXp, createTeam, getTeam, listTeams, markPenaltyPaid, recordPenalty, removeMember, updateFinancial } = require('../src/core/teamManagement');
-const { hasAdminRole, leaderboardView, penaltyManagementView, teamManagementView, teamPanel } = require('../src/core/teamViews');
+const { addMember, changeLeader, changeXp, createTeam, deleteTeam, getTeam, listTeams, recordPenalty, removeMember, teamRevision, updateFinancial } = require('../src/core/teamManagement');
+const { hasAdminRole, leaderboardView, teamManagementView, teamPanel } = require('../src/core/teamViews');
 const { teamPicker } = require('../src/core/teamViews');
 const teamPanelCommand = require('../src/Commands/misc/team-panel');
 const teamCommand = require('../src/Commands/misc/team');
@@ -49,9 +49,9 @@ describe('team management', () => {
     const team = await createTeam(client, { name: 'Wolves', leaderId: leaderA, createdBy: admin });
     await addMember(client, team.number, memberA);
     await addMember(client, team.number, memberB);
-    await expect(addMember(client, team.number, memberA)).rejects.toThrow(/already in this team/i);
-    await expect(addMember(client, team.number, memberC)).rejects.toThrow(/full/i);
-    await expect(addMember(client, team.number, leaderA)).rejects.toThrow(/already in this team/i);
+    await expect(addMember(client, team.number, memberA)).rejects.toThrow(/موجود بالفعل/);
+    await expect(addMember(client, team.number, memberC)).rejects.toThrow(/ممتلئ/);
+    await expect(addMember(client, team.number, leaderA)).rejects.toThrow(/موجود بالفعل/);
     const changed = await changeLeader(client, team.number, memberA);
     expect(changed.leaderId).toBe(memberA);
     expect(changed.members).toEqual([memberB, leaderA]);
@@ -67,20 +67,15 @@ describe('team management', () => {
     await updateFinancial(client, team.number, 'money', 1_500_000);
     await updateFinancial(client, team.number, 'laundering', 500_000);
     await expect(updateFinancial(client, team.number, 'penalties', -1)).rejects.toThrow();
-    const penalty = await recordPenalty(client, team.number, 'Test violation', 750, admin);
-    expect(penalty.penalty.description).toBe('Test violation');
-    expect(penalty.penalty.fineAmount).toBe(750);
-    expect(penalty.team.penalties).toBe(750);
-    const paid = await markPenaltyPaid(client, team.number, penalty.penalty.id, admin);
-    expect(paid.penalty).toMatchObject({ status: 'PAID', paidBy: admin });
-    expect(paid.team.penalties).toBe(0);
+    const penalty = await recordPenalty(client, team.number, 'مخالفة اختبار واضحة', admin);
+    expect(penalty.penaltyHistory[0].description).toBe('مخالفة اختبار واضحة');
     await changeXp(client, team.number, 15, 'add');
     expect((await changeXp(client, team.number, 4, 'remove')).xp).toBe(11);
     await expect(changeXp(client, team.number, 12, 'remove')).rejects.toThrow();
     expect((await getTeam(client, team.number)).money).toBe(1_500_000);
   });
 
-  it('shows English V2 management, penalty, selection, and leaderboard views', async () => {
+  it('shows V2 Arabic management, selection, and leaderboard views', async () => {
     client = await makeClient();
     const team = await createTeam(client, { name: 'Alpha', leaderId: leaderA, createdBy: admin });
     const view = teamManagementView(team).toJSON();
@@ -88,8 +83,7 @@ describe('team management', () => {
     expect(view.components[0].content).toContain(`<@${leaderA}>`);
     expect(teamPicker([team]).toJSON().components.some(component => component.type === ComponentType.ActionRow)).toBe(true);
     expect(leaderboardView([team]).toJSON().components[0].content).toContain('#1 Alpha');
-    expect(teamPanel().toJSON().components[1].components.map(button => button.label)).toEqual(['Create Team', 'Manage Teams']);
-    expect(penaltyManagementView({ ...team, penaltyHistory: [] }).toJSON().components[0].content).toContain('no unpaid penalties');
+    expect(teamPanel().toJSON().components[1].components.map(button => button.label)).toEqual(['إنشاء فريق', 'إدارة فريق']);
     const member = { roles: { cache: new Collection([[client.config.TEAM_ADMIN_ROLE_ID, {}]]) } };
     expect(hasAdminRole({ inGuild: () => true, member }, client)).toBe(true);
     expect(hasAdminRole({ inGuild: () => true, member: { roles: { cache: new Collection() } } }, client)).toBe(false);
@@ -110,7 +104,7 @@ describe('team management', () => {
     await teamPanelCommand.interactionExecute({}, interaction);
     expect(payload.flags).toBe(MessageFlags.IsComponentsV2);
     expect(payload.components[0].toJSON().type).toBe(ComponentType.Container);
-    expect(deleted).toBe(false);
+    expect(deleted).toBe(true);
     expect(interaction.replied).toBe(true);
   });
 
@@ -118,5 +112,22 @@ describe('team management', () => {
     client = await makeClient();
     await createTeam(client, { name: 'First', leaderId: leaderA, createdBy: admin });
     expect((await listTeams(client)).map(team => team.number)).toEqual([1]);
+  });
+
+  it('deletes only the confirmed team, preserves its counter, and rejects changed or repeated deletions', async () => {
+    client = await makeClient();
+    const first = await createTeam(client, { name: 'Delete Me', leaderId: leaderA, createdBy: admin });
+    const revision = teamRevision(first);
+    const deleted = await deleteTeam(client, first.number, revision);
+    expect(deleted.number).toBe(1);
+    expect(await getTeam(client, 1)).toBeNull();
+    await expect(deleteTeam(client, 1, revision)).rejects.toThrow(/no longer exists/i);
+    const next = await createTeam(client, { name: 'Next', leaderId: memberA, createdBy: admin });
+    expect(next.number).toBe(2);
+
+    const staleRevision = teamRevision(next);
+    await updateFinancial(client, next.number, 'money', 5);
+    await expect(deleteTeam(client, next.number, staleRevision)).rejects.toThrow(/changed after the delete confirmation/i);
+    expect(await getTeam(client, next.number)).not.toBeNull();
   });
 });

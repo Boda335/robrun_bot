@@ -12,7 +12,7 @@ const DISCORD_LOCALE_ALIASES = {
 const DISCORD_LOCALES = new Set(Object.values(Locale));
 
 class I18nManager {
-  constructor(defaultLang = 'en') {
+  constructor(defaultLang = 'ar') {
     this.translations = {};
     this.defaultLang = defaultLang;
     this.cache = new Map();
@@ -49,17 +49,15 @@ class I18nManager {
   }
 
   async setUserLanguage(userId, lang) {
-    // RobRun currently has one default interface language; House surfaces are
-    // bilingual directly in their builders and do not use user preferences.
-    return lang === 'en' && Boolean(this.translations.en);
+    if (!this.translations[lang]) return false;
+    this.userLanguages.set(String(userId), lang);
+    this.saveUserLanguages();
+    return true;
   }
 
-  getUserLanguage() {
-    return this.translations.en ? 'en' : this.defaultLang;
-  }
-
-  async getForUser() {
-    return this.get(this.getUserLanguage());
+  getUserLanguage(userId) {
+    const lang = this.userLanguages.get(String(userId));
+    return lang && this.translations[lang] ? lang : this.defaultLang;
   }
 
   loadTranslations() {

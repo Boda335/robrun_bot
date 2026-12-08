@@ -31,9 +31,8 @@ function validateConfig(config) {
     problems.push(`ID ("${config.ID}") doesn't look like a Discord application/client ID (expected a 15-25 digit snowflake).`);
   }
 
-  for (const name of ['TEAM_INFO_CHANNEL_ID', 'HOUSE_INFO_CHANNEL_ID', 'HOUSE_NOTIFICATION_CHANNEL_ID', 'PENALTY_NOTIFICATION_CHANNEL_ID']) {
-    const value = String(config[name] || '').trim();
-    if (value && !/^\d{15,25}$/.test(value)) problems.push(`${name} must be a valid 15-25 digit Discord channel ID when set.`);
+  if (config.TEAM_INFO_CHANNEL_ID && !/^\d{15,25}$/.test(String(config.TEAM_INFO_CHANNEL_ID).trim())) {
+    problems.push('TEAM_INFO_CHANNEL_ID must be a valid 15-25 digit Discord channel ID when set.');
   }
 
   if (problems.length > 0) {

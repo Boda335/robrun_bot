@@ -119,12 +119,12 @@ describe('critical slash command panels', () => {
     expect(text).toContain('2. **#1 ألفا**');
   });
 
-  it('/team leaderboard returns an English empty state when no teams exist', async () => {
+  it('/team leaderboard returns an Arabic empty state when no teams exist', async () => {
     const client = makeClient();
     const { interaction, calls } = makeInteraction('leaderboard');
     await teamCommand.interactionExecute(client, interaction);
     const text = calls[2][1].components[0].toJSON().components[0].content;
-    expect(text).toContain('No teams have been created yet.');
+    expect(text).toContain('لم يتم إنشاء أي فريق بعد.');
     expect(calls[2][1].flags & MessageFlags.IsComponentsV2).toBeTruthy();
   });
 });

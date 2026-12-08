@@ -29,14 +29,14 @@ async function handleInteraction(client, interaction, parts) {
 
   if (handler.userPermissions?.length && (!interaction.inGuild() || !interaction.memberPermissions?.has(handler.userPermissions))) {
     return interaction.reply({
-      content: `🚫 You need these permissions to use this interaction: \`${handler.userPermissions.join(', ')}\``,
+      content: `🚫 تحتاج إلى الصلاحيات التالية لاستخدام هذا التفاعل: \`${handler.userPermissions.join('، ')}\``,
       ephemeral: true,
     });
   }
 
   if (handler.botPermissions?.length && (!interaction.guild || !interaction.guild.members.me?.permissions.has(handler.botPermissions))) {
     return interaction.reply({
-      content: `🤖 The bot needs these permissions to complete this action: \`${handler.botPermissions.join(', ')}\``,
+      content: `🤖 يحتاج البوت إلى الصلاحيات التالية لتنفيذ هذا الإجراء: \`${handler.botPermissions.join('، ')}\``,
       ephemeral: true,
     });
   }

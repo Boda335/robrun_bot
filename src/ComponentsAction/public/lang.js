@@ -1,19 +1,18 @@
 'use strict';
 
-const { ContainerBuilder, MessageFlags, TextDisplayBuilder } = require('discord.js');
+const { MessageFlags } = require('discord.js');
+const languageCommand = require('../../Commands/misc/lang');
 
 module.exports = {
-  name: 'lang',
+  name: 'lang_select',
   customId: 'lang_select',
   enabled: true,
   botPermissions: [],
   userPermissions: [],
-
-  async action(_client, interaction) {
-    const notice = new ContainerBuilder().setAccentColor(0x5865f2)
-      .addTextDisplayComponents(new TextDisplayBuilder().setContent(
-        '# Interface Language\n\nRobRun currently uses English throughout. House interfaces are bilingual in English and Arabic.'
-      ));
-    await interaction.update({ components: [notice], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } });
+  async action(client, interaction) {
+    const [, ownerId] = String(interaction.customId).split(':');
+    if (interaction.user.id !== ownerId) return interaction.reply({ content: 'هذه القائمة ليست مخصصة لك.', flags: MessageFlags.Ephemeral });
+    const message = await languageCommand.change(client, ownerId, interaction.values[0]);
+    await interaction.update({ components: [new (require('discord.js').ContainerBuilder)().setAccentColor(0x57f287).addTextDisplayComponents(new (require('discord.js').TextDisplayBuilder)().setContent(`# إعدادات اللغة\n\n${message}`))], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } });
   },
 };

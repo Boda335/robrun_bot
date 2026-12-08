@@ -1,7 +1,8 @@
 'use strict';
 
 const { MessageFlags } = require('discord.js');
-const { acquireHouseLock, removeScreenshot, replaceHouseInformationMessage } = require('../../core/houseRegistration');
+const { acquireHouseLock, removeScreenshot } = require('../../core/houseRegistration');
+const { getTable } = require('../../core/databaseTables');
 
 module.exports = {
   name: 'house_remove_screenshot',
@@ -14,24 +15,22 @@ module.exports = {
     const ownerId = interaction.user.id;
     const releaseLock = acquireHouseLock(ownerId);
     if (!releaseLock) {
-      return interaction.editReply({ content: 'Your house is being updated. Please try again shortly | جارٍ تحديث بيانات المنزل. حاول مرة أخرى بعد قليل.' });
+      return interaction.editReply({ content: 'جارٍ تحديث بيانات المنزل. حاول مرة أخرى بعد قليل.' });
     }
 
     try {
-      const houses = client.table('houses');
+      const houses = await getTable(client, 'houses');
       const house = await houses.get(ownerId);
-      if (!house) return interaction.editReply({ content: 'No house registration was found | لم يتم العثور على تسجيل منزلك.' });
-      if (!house.screenshot) return interaction.editReply({ content: 'Your house record has no screenshot to remove | لا توجد صورة في تسجيل منزلك لحذفها.' });
+      if (!house) return interaction.editReply({ content: 'لم يتم العثور على تسجيل منزلك.' });
+      if (!house.screenshot) return interaction.editReply({ content: 'لا توجد صورة في تسجيل منزلك لحذفها.' });
 
-      await replaceHouseInformationMessage(client, interaction, house, { ...house, ownerId, screenshot: null });
+      const saved = await houses.set(ownerId, { ...house, ownerId, screenshot: null });
+      if (!saved) throw new Error('تعذر حذف الصورة. حاول مرة أخرى لاحقًا.');
       await removeScreenshot(house.screenshot).catch(error => client.logger.warn('Could not delete house screenshot file:', error));
-      return interaction.editReply({ content: 'The screenshot was removed and the house information post was replaced | تم حذف الصورة واستبدال رسالة معلومات المنزل.' });
+      return interaction.editReply({ content: 'تم حذف الصورة من تسجيل منزلك.' });
     } catch (error) {
       client.logger.error('House screenshot removal failed:', error);
-      const message = error.message?.includes(' | ')
-        ? error.message
-        : 'Could not remove the screenshot. Please try again | تعذر حذف الصورة. حاول مرة أخرى.';
-      return interaction.editReply({ content: message });
+      return interaction.editReply({ content: error.message || 'تعذر حذف الصورة الآن. حاول مرة أخرى لاحقًا.' });
     } finally {
       releaseLock();
     }

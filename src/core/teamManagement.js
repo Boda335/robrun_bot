@@ -2,23 +2,22 @@
 
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { randomUUID } = require('node:crypto');
-const { GoodDB } = require('good.db');
+const { randomUUID, createHash } = require('node:crypto');
 const { ROOT_DIR } = require('./paths');
+const { getTable } = require('./databaseTables');
+
+const TEAM_TABLE = 'teams';
+const COUNTER_TABLE = 'teamCounters';
+const MAX_MEMBERS = 2;
+const writeTails = new WeakMap();
 
 async function syncTeamSafely(client, number) {
   try {
     await require('./teamMessages').syncTeamMessage(client, number);
   } catch (error) {
-    client.logger?.warn?.(`Team #${number} was saved, but its public message could not be synchronized:`, error);
+    client.logger?.warn?.(`Team #${number} was saved, but its public information message could not be synchronized:`, error);
   }
 }
-
-const TEAM_TABLE = 'teams';
-const COUNTER_TABLE = 'teamCounters';
-const MAX_MEMBERS = 2;
-const tablePromises = new WeakMap();
-const writeTails = new WeakMap();
 
 async function withJsonFileLock(driver, callback) {
   const filename = path.resolve(driver.path);
@@ -58,51 +57,15 @@ function withTeamWriteLock(client, callback) {
   const db = client.db;
   const previous = writeTails.get(db) || Promise.resolve();
   let release;
-  const current = new Promise(resolve => {
-    release = resolve;
-  });
+  const current = new Promise(resolve => { release = resolve; });
   writeTails.set(db, current);
 
-  return previous
-    .then(() => (db.driver?.constructor?.name === 'JSONDriver' ? withJsonFileLock(db.driver, callback) : callback()))
-    .finally(() => {
-      release();
-      if (writeTails.get(db) === current) writeTails.delete(db);
-    });
-}
-
-async function getTable(client, name) {
-  let cache = tablePromises.get(client.db);
-  if (!cache) {
-    cache = new Map();
-    tablePromises.set(client.db, cache);
-  }
-  if (cache.has(name)) return cache.get(name);
-
-  const tablePromise = Promise.resolve()
-    .then(() => client.db.table(name))
-    .catch(error => {
-      const driver = client.db.driver;
-      const collectionAlreadyExists = error?.code === 48 || /NamespaceExists|already exists/i.test(error?.message || '');
-      if (driver?.constructor?.name === 'MongoDBDriver' && collectionAlreadyExists) {
-        return new GoodDB(driver, { ...client.db.options, table: name });
-      }
-      throw error;
-    })
-    .then(async table => {
-      const driver = client.db.driver;
-      if (driver?.constructor?.name === 'MongoDBDriver') {
-        await driver.db.collection(name).createIndex({ key: 1 }, { unique: true });
-      }
-      return table;
-    });
-  cache.set(name, tablePromise);
-  try {
-    return await tablePromise;
-  } catch (error) {
-    cache.delete(name);
-    throw error;
-  }
+  return previous.then(() => db.driver?.constructor?.name === 'JSONDriver'
+    ? withJsonFileLock(db.driver, callback)
+    : callback()).finally(() => {
+    release();
+    if (writeTails.get(db) === current) writeTails.delete(db);
+  });
 }
 
 function normalizeTeam(team, key) {
@@ -111,7 +74,8 @@ function normalizeTeam(team, key) {
   if (!Number.isSafeInteger(number) || number < 1) return null;
 
   const leaderId = String(team.leaderId || '');
-  const members = [...new Set((Array.isArray(team.members) ? team.members : []).map(String))].filter(memberId => memberId && memberId !== leaderId);
+  const members = [...new Set((Array.isArray(team.members) ? team.members : []).map(String))]
+    .filter(memberId => memberId && memberId !== leaderId);
   const numeric = (value, fallback = 0) => {
     const result = Number(value ?? fallback);
     return Number.isFinite(result) && result >= 0 ? result : fallback;
@@ -126,20 +90,11 @@ function normalizeTeam(team, key) {
     laundering: numeric(team.laundering),
     penalties: numeric(team.penalties ?? team.plants),
     penaltyHistory: Array.isArray(team.penaltyHistory)
-      ? team.penaltyHistory
-          .filter(entry => entry && typeof entry.description === 'string')
-          .map((entry, index) => ({
-            ...entry,
-            id: String(entry.id || `legacy-${number}-${index + 1}`),
-            description: entry.description,
-            fineAmount: numeric(entry.fineAmount),
-            status: entry.status || (entry.addedBy ? 'LEGACY' : 'UNPAID'),
-            issuedBy: String(entry.issuedBy || entry.addedBy || ''),
-            createdAt: entry.createdAt ? new Date(entry.createdAt) : new Date(0),
-            paidBy: entry.paidBy ? String(entry.paidBy) : null,
-            paidAt: entry.paidAt ? new Date(entry.paidAt) : null,
-            paymentHistory: Array.isArray(entry.paymentHistory) ? entry.paymentHistory : [],
-          }))
+      ? team.penaltyHistory.filter(entry => entry && typeof entry.description === 'string').map(entry => ({
+        description: entry.description,
+        addedBy: String(entry.addedBy || ''),
+        createdAt: entry.createdAt ? new Date(entry.createdAt) : new Date(0),
+      }))
       : [],
     xp: numeric(team.xp),
     createdBy: String(team.createdBy || leaderId),
@@ -167,11 +122,7 @@ async function listTeams(client) {
 
 function parseCounter(value) {
   if (typeof value === 'string') {
-    try {
-      return JSON.parse(value);
-    } catch {
-      return null;
-    }
+    try { return JSON.parse(value); } catch { return null; }
   }
   return value;
 }
@@ -180,9 +131,7 @@ async function allocateJsonCounter(driver, minimumSequence) {
   const filename = path.resolve(driver.path);
   await fs.mkdir(path.dirname(filename), { recursive: true });
   let data = {};
-  try {
-    data = JSON.parse(await fs.readFile(filename, 'utf8'));
-  } catch (error) {
+  try { data = JSON.parse(await fs.readFile(filename, 'utf8')); } catch (error) {
     if (error.code !== 'ENOENT') throw error;
   }
   const counterRows = data[COUNTER_TABLE] || {};
@@ -201,7 +150,8 @@ async function allocateSqliteCounter(driver, minimumSequence) {
     const row = db.prepare('SELECT value FROM teamCounters WHERE key = ?').get('team');
     const prior = parseCounter(row?.value);
     const sequence = Math.max(Number(prior?.seq) || 0, minimumSequence) + 1;
-    db.prepare('INSERT OR REPLACE INTO teamCounters (key, value) VALUES (?, ?)').run('team', JSON.stringify({ _id: 'team', seq: sequence }));
+    db.prepare('INSERT OR REPLACE INTO teamCounters (key, value) VALUES (?, ?)')
+      .run('team', JSON.stringify({ _id: 'team', seq: sequence }));
     return sequence;
   });
   return allocate.immediate();
@@ -228,17 +178,13 @@ async function allocateMysqlCounter(driver, minimumSequence) {
 
 async function allocateMongoCounter(driver, minimumSequence) {
   const collection = driver.db.collection(COUNTER_TABLE);
-  const pipeline = [
-    {
-      $set: {
-        key: { $literal: 'team' },
-        value: {
-          _id: { $literal: 'team' },
-          seq: { $add: [{ $max: [{ $ifNull: ['$value.seq', 0] }, minimumSequence] }, 1] },
-        },
-      },
+  const pipeline = [{ $set: {
+    key: { $literal: 'team' },
+    value: {
+      _id: { $literal: 'team' },
+      seq: { $add: [{ $max: [{ $ifNull: ['$value.seq', 0] }, minimumSequence] }, 1] },
     },
-  ];
+  } }];
   let result;
   try {
     result = await collection.findOneAndUpdate({ key: 'team' }, pipeline, { upsert: true, returnDocument: 'after' });
@@ -256,20 +202,16 @@ async function allocateNextTeamNumber(client, minimumSequence = 0) {
   const table = await getTable(client, COUNTER_TABLE);
   const driver = client.db.driver;
   switch (driver?.constructor?.name) {
-    case 'JSONDriver':
-      return allocateJsonCounter(driver, minimumSequence);
-    case 'SQLiteDriver':
-      return allocateSqliteCounter(driver, minimumSequence);
-    case 'MySQLDriver':
-      return allocateMysqlCounter(driver, minimumSequence);
-    case 'MongoDBDriver':
-      return allocateMongoCounter(driver, minimumSequence);
+    case 'JSONDriver': return allocateJsonCounter(driver, minimumSequence);
+    case 'SQLiteDriver': return allocateSqliteCounter(driver, minimumSequence);
+    case 'MySQLDriver': return allocateMysqlCounter(driver, minimumSequence);
+    case 'MongoDBDriver': return allocateMongoCounter(driver, minimumSequence);
     default: {
       // GoodDB's generic add() is synchronous and the service write lock
       // serializes it for any other in-process driver supported by the client.
       const current = parseCounter(await table.get('team'));
       const sequence = Math.max(Number(current?.seq) || 0, minimumSequence) + 1;
-      await table.set('team', { _id: 'team', seq: sequence });
+      if (!await table.set('team', { _id: 'team', seq: sequence })) throw new Error('The team counter could not be saved.');
       return sequence;
     }
   }
@@ -299,6 +241,18 @@ function validateTeam(team) {
     if (!Number.isFinite(team[field]) || team[field] < 0) throw new Error(`${field} must be a valid non-negative number.`);
   }
   return team;
+}
+
+function stableValue(value) {
+  if (value instanceof Date) return value.toISOString();
+  if (Array.isArray(value)) return value.map(stableValue);
+  if (value && typeof value === 'object') return Object.fromEntries(Object.keys(value).sort().map(key => [key, stableValue(value[key])]));
+  return value;
+}
+
+function teamRevision(team) {
+  const normalized = normalizeTeam(team, team?.number);
+  return createHash('sha256').update(JSON.stringify(stableValue(normalized))).digest('hex');
 }
 
 async function createTeam(client, { name, leaderId, createdBy, guildId }) {
@@ -371,26 +325,25 @@ async function renameTeam(client, number, name) {
 
 async function addMembers(client, number, userIds) {
   if (!Array.isArray(userIds) || userIds.length < 1 || userIds.length > MAX_MEMBERS) {
-    throw new Error('Add one or two members per operation.');
+    throw new Error('يمكن إضافة عضو أو عضوين فقط في العملية الواحدة.');
   }
   const requestedIds = userIds.map(id => assertId(id, 'Member'));
-  if (new Set(requestedIds).size !== requestedIds.length) throw new Error('The same member cannot be selected more than once.');
+  if (new Set(requestedIds).size !== requestedIds.length) throw new Error('لا يمكن اختيار العضو نفسه أكثر من مرة.');
   const updated = await withTeamWriteLock(client, async () => {
     const teams = await listTeams(client);
     const team = teams.find(item => item.number === Number(number));
     if (!team) throw new Error('That team no longer exists. Refresh the team list and try again.');
     for (const memberId of requestedIds) {
-      if (memberId === team.leaderId || team.members.includes(memberId)) throw new Error('A selected user is already in this team.');
+      if (memberId === team.leaderId || team.members.includes(memberId)) throw new Error('أحد الأعضاء المختارين موجود بالفعل في هذا الفريق.');
       if (teams.some(other => other.number !== team.number && (other.leaderId === memberId || other.members.includes(memberId)))) {
-        throw new Error('A selected user already belongs to another team.');
+        throw new Error('أحد الأعضاء المختارين ينتمي بالفعل إلى فريق آخر.');
       }
     }
-    if (team.members.length + requestedIds.length > MAX_MEMBERS) throw new Error('This team is full. A team can have at most two additional members.');
+    if (team.members.length + requestedIds.length > MAX_MEMBERS) throw new Error('الفريق ممتلئ. الحد الأقصى عضوين إضافيين مع القائد.');
     team.members.push(...requestedIds);
     validateTeam(team);
     const table = await getTable(client, TEAM_TABLE);
-    const saved = await table.set(String(team.number), team);
-    if (!saved) throw new Error('The team could not be updated. Please try again.');
+    if (!await table.set(String(team.number), team)) throw new Error('The team could not be updated. Please try again.');
     return team;
   });
   await syncTeamSafely(client, updated.number);
@@ -422,51 +375,15 @@ async function changeLeader(client, number, userId) {
   });
 }
 
-async function recordPenalty(client, number, description, fineAmount, addedBy) {
-  const text = String(description || '')
-    .trim()
-    .replace(/\s+/g, ' ');
-  if (text.length < 3 || text.length > 500) throw new Error('Enter a violation description between 3 and 500 characters.');
-  const fine = Number(fineAmount);
-  if (!Number.isFinite(fine) || fine <= 0 || fine > Number.MAX_SAFE_INTEGER) throw new Error('Fine amount must be a positive number.');
+async function recordPenalty(client, number, description, addedBy) {
+  const text = String(description || '').trim().replace(/\s+/g, ' ');
+  if (text.length < 3 || text.length > 500) throw new Error('اكتب وصفًا للمخالفة من 3 إلى 500 حرف.');
   const actorId = assertId(addedBy, 'Administrator');
-  const penaltyId = randomUUID();
-  const team = await updateTeam(client, number, team => {
+  return updateTeam(client, number, team => {
     team.penaltyHistory = Array.isArray(team.penaltyHistory) ? team.penaltyHistory : [];
-    team.penalties = Number(team.penalties || 0) + fine;
-    if (!Number.isFinite(team.penalties) || team.penalties > Number.MAX_SAFE_INTEGER) throw new Error('The team fine total is outside the supported range.');
-    team.penaltyHistory.push({
-      id: penaltyId,
-      teamNumber: Number(number),
-      description: text,
-      fineAmount: fine,
-      status: 'UNPAID',
-      issuedBy: actorId,
-      createdAt: new Date(),
-      paidBy: null,
-      paidAt: null,
-      paymentHistory: [],
-    });
+    team.penaltyHistory.push({ description: text, addedBy: actorId, createdAt: new Date() });
     return team;
   });
-  return { team, penalty: team.penaltyHistory.find(item => item.id === penaltyId) };
-}
-
-async function markPenaltyPaid(client, number, penaltyId, paidBy) {
-  const actorId = assertId(paidBy, 'Administrator');
-  const team = await updateTeam(client, number, current => {
-    const penalty = (current.penaltyHistory || []).find(item => item.id === String(penaltyId));
-    if (!penalty) throw new Error('This penalty does not belong to the selected team.');
-    if (penalty.status !== 'UNPAID') throw new Error('This penalty is no longer unpaid.');
-    const paidAt = new Date();
-    penalty.status = 'PAID';
-    penalty.paidBy = actorId;
-    penalty.paidAt = paidAt;
-    penalty.paymentHistory = [...(penalty.paymentHistory || []), { paidBy: actorId, paidAt }];
-    current.penalties = Math.max(0, Number(current.penalties || 0) - Number(penalty.fineAmount || 0));
-    return current;
-  });
-  return { team, penalty: team.penaltyHistory.find(item => item.id === String(penaltyId)) };
 }
 
 async function updateFinancial(client, number, field, value) {
@@ -549,11 +466,53 @@ async function changeXp(client, number, amount, operation) {
     const xp = operation === 'add' ? team.xp + delta : team.xp - delta;
     if (!Number.isFinite(xp) || xp < 0) throw new Error('XP cannot become negative.');
     const updated = { ...team, xp };
-    await table.set(key, updated);
+    if (!await table.set(key, updated)) throw new Error('The team XP could not be updated.');
     return updated;
   });
   await syncTeamSafely(client, updated.number);
   return updated;
+}
+
+async function deleteTeam(client, number, expectedRevision) {
+  const teamNumber = Number(number);
+  if (!Number.isSafeInteger(teamNumber) || teamNumber < 1) throw new Error('That team number is invalid.');
+  const deletedTeam = await withTeamWriteLock(client, async () => {
+    const team = await getTeam(client, teamNumber);
+    if (!team) throw new Error('That team no longer exists. Refresh the team list and try again.');
+    if (expectedRevision && teamRevision(team) !== expectedRevision) {
+      throw new Error('This team changed after the delete confirmation was opened. Review the current team and confirm again.');
+    }
+    const table = await getTable(client, TEAM_TABLE);
+    let cleanupTable = null;
+    if (team.messageRef?.channelId && team.messageRef?.messageId) {
+      cleanupTable = await getTable(client, 'teamMessageCleanup');
+      const queued = await cleanupTable.set(String(teamNumber), { teamNumber, messageRef: team.messageRef, requestedAt: new Date() });
+      if (!queued) throw new Error('The team message cleanup could not be queued. No team data was deleted.');
+    }
+    try {
+      if (client.db.driver?.constructor?.name === 'MongoDBDriver') {
+        const collection = client.db.driver.db.collection(TEAM_TABLE);
+        const current = await collection.findOne({ key: String(teamNumber) });
+        if (!current || teamRevision(normalizeTeam(current.value, String(teamNumber))) !== (expectedRevision || teamRevision(team))) {
+          throw new Error('This team changed or was deleted during confirmation. Review the current team and confirm again.');
+        }
+        const result = await collection.deleteOne({ key: String(teamNumber), value: current.value });
+        if (result.deletedCount !== 1) throw new Error('The team changed while it was being deleted. Confirm the current team again.');
+      } else {
+        const deleted = await table.delete(String(teamNumber));
+        if (!deleted) throw new Error('The team could not be deleted. Please try again.');
+      }
+    } catch (error) {
+      if (cleanupTable) await cleanupTable.delete(String(teamNumber)).catch(() => {});
+      throw error;
+    }
+    table.cacheService?.delete(String(teamNumber));
+    return team;
+  });
+  if (deletedTeam.messageRef) {
+    await require('./teamMessages').cleanupDeletedTeamMessage(client, teamNumber, deletedTeam.messageRef);
+  }
+  return deletedTeam;
 }
 
 module.exports = {
@@ -564,13 +523,14 @@ module.exports = {
   changeLeader,
   changeXp,
   createTeam,
+  deleteTeam,
   getTeam,
   listTeams,
-  markPenaltyPaid,
   normalizeTeamName,
   removeMember,
   recordPenalty,
   renameTeam,
+  teamRevision,
   updateFinancial,
   withTeamWriteLock,
 };
