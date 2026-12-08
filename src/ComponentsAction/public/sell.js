@@ -10,16 +10,18 @@ const {
   TextInputStyle,
   WebhookClient,
 } = require('discord.js');
-const { container, sellReviewPanel, v2Edit, v2Reply } = require('../../core/memberServicesViews');
+const { container, sellRejectConfirmationPanel, sellReviewPanel, v2Edit, v2Reply } = require('../../core/memberServicesViews');
 const { formatAmount, parseScheduledTime } = require('../../core/formatters');
 const { hasAdminRole } = require('../../core/teamViews');
 const {
   finalizeSellRequests,
+  deliverDmQueue,
   getPendingPanelSession,
   getPendingPanelSessions,
   getSellModalContexts,
   getState,
   prioritizedPendingRequests,
+  rejectSellRequests,
 } = require('../../core/memberServices');
 
 const TIME_CONTEXT_TTL = 10 * 60_000;
@@ -43,14 +45,67 @@ function getPanelSession(client, interaction) {
   return session;
 }
 
-async function refreshPanel(client, interaction, session) {
+async function refreshPanel(client, interaction, session, notice = '') {
   const { requests, ranks } = await prioritizedPendingRequests(client);
   const pendingIds = new Set(requests.map(request => request.id));
   session.selections = new Set([...session.selections].filter(id => pendingIds.has(id)));
   const pageCount = Math.max(1, Math.ceil(requests.length / 5));
   session.page = Math.max(0, Math.min(session.page, pageCount - 1));
   const page = requests.slice(session.page * 5, session.page * 5 + 5);
-  return interaction.editReply(v2Edit(sellReviewPanel(page, session.page, requests.length, session.selections, ranks)));
+  return interaction.editReply(v2Edit(sellReviewPanel(page, session.page, requests.length, session.selections, ranks, notice)));
+}
+
+async function beginRejection(client, interaction, session) {
+  if (session.rejecting) return interaction.reply(v2Reply(container('Reject Requests', 'A rejection confirmation is already open.', 0xf1c40f), true));
+  if (!session.selections.size) return interaction.reply(v2Reply(container('Reject Requests', 'Select at least one pending request first.', 0xed4245), true));
+  const state = await getState(client);
+  const pendingIds = new Set(state.pending.filter(request => (request.status || 'pending') === 'pending').map(request => request.id));
+  const selectedIds = [...session.selections];
+  const validIds = selectedIds.filter(id => pendingIds.has(id));
+  if (validIds.length !== selectedIds.length) {
+    session.selections = new Set(validIds);
+    await interaction.deferUpdate();
+    return refreshPanel(client, interaction, session, 'Some selected requests are no longer pending. Review the refreshed list before continuing.');
+  }
+  session.rejecting = true;
+  return interaction.update({
+    components: [sellRejectConfirmationPanel(selectedIds.length)],
+    flags: MessageFlags.IsComponentsV2,
+    allowedMentions: { parse: [] },
+  });
+}
+
+async function confirmRejection(client, interaction, session) {
+  if (!session.rejecting || !session.selections.size) {
+    return interaction.reply(v2Reply(container('Reject Requests', 'This rejection confirmation is no longer active.', 0xed4245), true));
+  }
+  const selectedIds = [...session.selections];
+  await interaction.deferUpdate();
+  let rejected;
+  try {
+    rejected = await rejectSellRequests(client, selectedIds, interaction.user.id);
+  } catch (error) {
+    session.rejecting = false;
+    client.logger.warn('Bulk sell request rejection was not committed:', error);
+    return refreshPanel(client, interaction, session, error.message || 'Could not reject the selected requests. Refresh and try again.');
+  }
+
+  session.selections.clear();
+  session.rejecting = false;
+  await interaction.editReply(v2Edit(container(
+    'Rejection Saved',
+    `Rejected **${rejected.length}** request(s). Sending requester notifications…`,
+    0xf1c40f
+  )));
+
+  const notifications = await deliverDmQueue(
+    client,
+    rejected.map(request => request.userId),
+    () => ({ content: 'Your sell request has been rejected.', allowedMentions: { parse: [] } }),
+    'Sell rejection'
+  );
+  const summary = `Rejected **${rejected.length}** request(s). Notifications sent: **${notifications.sent}**; failed: **${notifications.failed}**.`;
+  return refreshPanel(client, interaction, session, summary);
 }
 
 function formatAcceptedLine(request, index) {
@@ -265,6 +320,21 @@ module.exports = {
       const timer = setTimeout(() => contexts.delete(token), Math.max(1, contexts.get(token).expiresAt - Date.now()));
       timer.unref?.();
       return interaction.showModal(timeModal(`sell:time:${token}`));
+    }
+
+    if (action === 'reject-selected' && interaction.isButton()) {
+      return beginRejection(client, interaction, session);
+    }
+
+    if (action === 'reject-confirm' && interaction.isButton()) {
+      return confirmRejection(client, interaction, session);
+    }
+
+    if (action === 'reject-cancel' && interaction.isButton()) {
+      if (!session.rejecting) return interaction.reply(v2Reply(container('Reject Requests', 'This rejection confirmation is no longer active.', 0xed4245), true));
+      session.rejecting = false;
+      await interaction.deferUpdate();
+      return refreshPanel(client, interaction, session);
     }
 
     if ((action === 'page' && interaction.isButton()) || (action === 'toggle' && interaction.isButton())) {

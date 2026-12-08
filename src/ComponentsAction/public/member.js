@@ -3,6 +3,7 @@
 const {
   ActionRowBuilder,
   ContainerBuilder,
+  LabelBuilder,
   MediaGalleryBuilder,
   MediaGalleryItemBuilder,
   MessageFlags,
@@ -10,24 +11,39 @@ const {
   TextDisplayBuilder,
   TextInputBuilder,
   TextInputStyle,
+  WebhookClient,
 } = require('discord.js');
 const { randomUUID } = require('node:crypto');
-const { container, v2Reply } = require('../../core/memberServicesViews');
+const {
+  container,
+  memberRequestDeleteConfirmation,
+  memberRequestManagementPanel,
+  v2Reply,
+} = require('../../core/memberServicesViews');
 const {
   createSellRequest,
+  deleteSellRequest,
   deliverDmQueue,
   getMemberPanel,
+  getMemberRequestManagementSessions,
+  getPendingRequestEditContexts,
   getSellModalContexts,
   getTable,
   isMemberPanelMessage,
+  prioritizedPendingRequests,
   readHouseScreenshot,
   reserveRaidCooldown,
+  sellRequestSnapshot,
+  updateSellRequest,
 } = require('../../core/memberServices');
 const { listTeams } = require('../../core/teamManagement');
+const { hasAdminRole } = require('../../core/teamViews');
 const { formatAmount, parseAmount } = require('../../core/formatters');
+const { sendPanelFollowUp } = require('../../core/interactionResponses');
 
 const activeSellForms = getSellModalContexts();
 const FORM_TTL = 10 * 60_000;
+const REQUEST_MANAGEMENT_TTL = 10 * 60_000;
 
 function requiredModal(customId, title, fieldId, label, placeholder, maxLength = 16) {
   const input = new TextInputBuilder()
@@ -52,6 +68,264 @@ function sellRequestMessage(request, team) {
     '**Status:** Pending',
   ].join('\n');
   return container('New Selling Request', details, 0x2ecc71);
+}
+
+function managementSessionError(client, interaction) {
+  const configuredGuild = String(client.config?.MEMBER_SERVICES_GUILD_ID || '').trim();
+  if (!hasAdminRole(interaction, client)) return 'You need the configured administrator role to manage Member Services requests.';
+  if (!/^\d{15,25}$/.test(configuredGuild)) return 'Member Services is not configured. Set MEMBER_SERVICES_GUILD_ID.';
+  if (!interaction.inGuild?.() || interaction.guildId !== configuredGuild) return 'Manage requests in the configured Member Services server.';
+  return null;
+}
+
+function liveRequestSession(client, interaction, token) {
+  const error = managementSessionError(client, interaction);
+  if (error) return { error };
+  const sessions = getMemberRequestManagementSessions();
+  const session = sessions.get(token);
+  if (!session || session.expiresAt <= Date.now()) {
+    if (session) sessions.delete(token);
+    return { error: 'This request management session expired. Open Manage Requests again.' };
+  }
+  if (
+    session.ownerId !== interaction.user.id ||
+    session.guildId !== interaction.guildId ||
+    session.channelId !== interaction.channelId ||
+    session.messageId !== interaction.message?.id ||
+    interaction.message?.author?.id !== client.user?.id
+  ) return { error: 'This request management panel does not belong to you or is no longer available.' };
+  return { session };
+}
+
+async function buildRequestManagementView(client, session, notice = '') {
+  const { requests, ranks } = await prioritizedPendingRequests(client);
+  const pageCount = Math.max(1, Math.ceil(requests.length / 25));
+  session.page = Math.max(0, Math.min(session.page, pageCount - 1));
+  if (session.selectedRequestId && !requests.some(request => request.id === session.selectedRequestId)) {
+    session.selectedRequestId = null;
+    session.deleteExpected = null;
+    notice ||= 'The selected request is no longer pending. The list has been refreshed.';
+  }
+  return memberRequestManagementPanel(requests, session.page, requests.length, ranks, session.token, session.selectedRequestId, notice);
+}
+
+async function editOriginalManagePanel(client, session, notice = '') {
+  const panel = await buildRequestManagementView(client, session, notice);
+  const webhook = new WebhookClient({ id: session.applicationId, token: session.webhookToken });
+  const updated = await webhook.editMessage(session.messageId, {
+    components: [panel],
+    flags: MessageFlags.IsComponentsV2,
+    allowedMentions: { parse: [] },
+  });
+  if (
+    updated?.id !== session.messageId ||
+    updated?.channelId !== session.channelId ||
+    updated?.author?.id !== client.user.id ||
+    (updated?.guildId && updated.guildId !== session.guildId)
+  ) throw new Error('Could not verify the original request management panel.');
+}
+
+function requestEditModal(customId, request) {
+  const input = new TextInputBuilder()
+    .setCustomId('request_amount')
+    .setStyle(TextInputStyle.Short)
+    .setMinLength(1)
+    .setMaxLength(32)
+    .setRequired(true)
+    .setValue(String(request.amount));
+  return new ModalBuilder()
+    .setCustomId(customId)
+    .setTitle('Edit Sell Request')
+    .addLabelComponents(new LabelBuilder()
+      .setLabel('Requested amount')
+      .setDescription('Enter a positive amount, such as 500 or 1.5k.')
+      .setTextInputComponent(input));
+}
+
+async function openMemberRequestManager(client, interaction) {
+  const error = managementSessionError(client, interaction);
+  if (error) return interaction.reply(v2Reply(container('Manage Requests', error, 0xed4245), true));
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+  try {
+    const { requests, ranks } = await prioritizedPendingRequests(client);
+    if (!requests.length) {
+      return interaction.editReply(v2Reply(container('Manage Requests', 'There are no pending Member Services requests.', 0x95a5a6), true));
+    }
+    const sessions = getMemberRequestManagementSessions();
+    const editContexts = getPendingRequestEditContexts();
+    const now = Date.now();
+    for (const [sessionToken, session] of sessions) if (session.expiresAt <= now) sessions.delete(sessionToken);
+    for (const [editToken, context] of editContexts) if (context.expiresAt <= now) editContexts.delete(editToken);
+    while (sessions.size >= 300) sessions.delete(sessions.keys().next().value);
+
+    const token = randomUUID().replace(/-/g, '');
+    const session = {
+      token,
+      ownerId: interaction.user.id,
+      guildId: interaction.guildId,
+      channelId: interaction.channelId,
+      applicationId: client.application.id,
+      webhookToken: interaction.token,
+      page: 0,
+      selectedRequestId: null,
+      deleteExpected: null,
+      confirmingDelete: false,
+      messageId: null,
+      expiresAt: now + REQUEST_MANAGEMENT_TTL,
+    };
+    const message = await sendPanelFollowUp(interaction, {
+      components: [memberRequestManagementPanel(requests, 0, requests.length, ranks, token)],
+      flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral,
+      allowedMentions: { parse: [] },
+    }, 'Preparing the request management panel.');
+    if (!message?.id || message.author?.id !== client.user.id || message.channelId !== interaction.channelId) {
+      throw new Error('The request management panel could not be verified.');
+    }
+    session.messageId = message.id;
+    sessions.set(token, session);
+    const timer = setTimeout(() => {
+      sessions.delete(token);
+      for (const [editToken, context] of editContexts) if (context.sessionToken === token) editContexts.delete(editToken);
+    }, REQUEST_MANAGEMENT_TTL);
+    timer.unref?.();
+  } catch (caught) {
+    client.logger.error('Could not open Member Services request management:', caught);
+    return interaction.editReply(v2Reply(container('Manage Requests', 'Could not load requests. Please try again.', 0xed4245), true));
+  }
+}
+
+async function submitManagedRequestEdit(client, interaction, sessionToken, editToken) {
+  const error = managementSessionError(client, interaction);
+  if (error) return interaction.reply(v2Reply(container('Edit Request', error, 0xed4245), true));
+  const contexts = getPendingRequestEditContexts();
+  const context = contexts.get(editToken);
+  const session = getMemberRequestManagementSessions().get(sessionToken);
+  if (
+    !context || context.expiresAt <= Date.now() || context.sessionToken !== sessionToken ||
+    context.ownerId !== interaction.user.id || context.guildId !== interaction.guildId ||
+    context.channelId !== interaction.channelId || !session || session.ownerId !== interaction.user.id ||
+    session.guildId !== interaction.guildId || session.channelId !== interaction.channelId ||
+    session.expiresAt <= Date.now()
+  ) return interaction.reply(v2Reply(container('Edit Request', 'This edit form expired or does not belong to you. Reopen Manage Requests.', 0xed4245), true));
+  if (context.processing) return interaction.reply(v2Reply(container('Edit Request', 'This request is already being updated.', 0xf1c40f), true));
+
+  let amount;
+  try {
+    amount = parseAmount(interaction.fields.getTextInputValue('request_amount'));
+    if (!Number.isFinite(amount) || amount <= 0) throw new Error('Enter a positive amount.');
+  } catch (caught) {
+    return interaction.reply(v2Reply(container('Invalid Amount', caught.message, 0xed4245), true));
+  }
+
+  context.processing = true;
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+  try {
+    const updated = await updateSellRequest(client, context.requestId, amount, interaction.user.id, context.expected);
+    contexts.delete(editToken);
+    session.selectedRequestId = updated.id;
+    try {
+      await editOriginalManagePanel(client, session, 'Request updated. The list now shows the saved amount.');
+    } catch (panelError) {
+      client.logger.warn('Updated request, but could not refresh its management panel:', panelError);
+    }
+    return interaction.editReply(v2Reply(container('Request Updated', `The request amount was updated to **${formatAmount(updated.amount)}**.`, 0x57f287), true));
+  } catch (caught) {
+    context.processing = false;
+    client.logger.warn('Could not update a Member Services request:', caught);
+    try { await editOriginalManagePanel(client, session, caught.message); }
+    catch (panelError) { client.logger.warn('Could not refresh the request management panel after an edit conflict:', panelError); }
+    return interaction.editReply(v2Reply(container('Request Not Updated', caught.message || 'Could not update this request. Refresh the list and try again.', 0xed4245), true));
+  }
+}
+
+async function manageMemberRequest(client, interaction, parts) {
+  const token = parts[2];
+  const { session, error } = liveRequestSession(client, interaction, token);
+  if (error) return interaction.reply(v2Reply(container('Manage Requests', error, 0xed4245), true));
+  const action = parts[1];
+
+  if (action === 'manage-select' && interaction.isStringSelectMenu()) {
+    const snapshot = await prioritizedPendingRequests(client);
+    const request = snapshot.requests.slice(session.page * 25, session.page * 25 + 25).find(item => item.id === interaction.values[0]);
+    if (!request) {
+      session.selectedRequestId = null;
+      const view = memberRequestManagementPanel(snapshot.requests, session.page, snapshot.requests.length, snapshot.ranks, token, null, 'That request is no longer available. The list has been refreshed.');
+      return interaction.update({ components: [view], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } });
+    }
+    session.selectedRequestId = request.id;
+    session.deleteExpected = null;
+    session.confirmingDelete = false;
+    return interaction.update({ components: [memberRequestManagementPanel(snapshot.requests, session.page, snapshot.requests.length, snapshot.ranks, token, request.id)], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } });
+  }
+
+  if (action === 'manage-page' && interaction.isButton()) {
+    const requestedPage = Number(parts[3]);
+    if (!Number.isSafeInteger(requestedPage) || requestedPage < 0) return interaction.reply(v2Reply(container('Manage Requests', 'That page selection is invalid.', 0xed4245), true));
+    session.page = requestedPage;
+    session.selectedRequestId = null;
+    session.confirmingDelete = false;
+    return interaction.update({ components: [await buildRequestManagementView(client, session)], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } });
+  }
+
+  if (action === 'manage-refresh' && interaction.isButton()) {
+    return interaction.update({ components: [await buildRequestManagementView(client, session)], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } });
+  }
+
+  if (action === 'manage-edit' && interaction.isButton()) {
+    const { requests } = await prioritizedPendingRequests(client);
+    const request = requests.find(item => item.id === session.selectedRequestId);
+    if (!request) return interaction.update({ components: [await buildRequestManagementView(client, session, 'Select a pending request before editing.')], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } });
+    const editToken = randomUUID().replace(/-/g, '');
+    const contexts = getPendingRequestEditContexts();
+    contexts.set(editToken, {
+      sessionToken: token,
+      requestId: request.id,
+      ownerId: interaction.user.id,
+      guildId: interaction.guildId,
+      channelId: interaction.channelId,
+      expected: sellRequestSnapshot(request),
+      processing: false,
+      expiresAt: Math.min(Date.now() + REQUEST_MANAGEMENT_TTL, session.expiresAt),
+    });
+    const timer = setTimeout(() => contexts.delete(editToken), Math.max(1, contexts.get(editToken).expiresAt - Date.now()));
+    timer.unref?.();
+    return interaction.showModal(requestEditModal(`member:manage-edit-submit:${token}:${editToken}`, request));
+  }
+
+  if (action === 'manage-delete' && interaction.isButton()) {
+    const { requests } = await prioritizedPendingRequests(client);
+    const request = requests.find(item => item.id === session.selectedRequestId);
+    if (!request) return interaction.update({ components: [await buildRequestManagementView(client, session, 'Select a pending request before deleting.')], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } });
+    session.deleteExpected = sellRequestSnapshot(request);
+    session.confirmingDelete = true;
+    return interaction.update({ components: [memberRequestDeleteConfirmation(request, token)], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } });
+  }
+
+  if (action === 'manage-delete-cancel' && interaction.isButton()) {
+    if (!session.confirmingDelete) return interaction.reply(v2Reply(container('Manage Requests', 'This delete confirmation is no longer active.', 0xed4245), true));
+    session.confirmingDelete = false;
+    session.deleteExpected = null;
+    return interaction.update({ components: [await buildRequestManagementView(client, session)], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } });
+  }
+
+  if (action === 'manage-delete-confirm' && interaction.isButton()) {
+    if (!session.confirmingDelete || !session.selectedRequestId || !session.deleteExpected) return interaction.reply(v2Reply(container('Manage Requests', 'This delete confirmation is no longer active.', 0xed4245), true));
+    await interaction.deferUpdate();
+    try {
+      const deleted = await deleteSellRequest(client, session.selectedRequestId, session.deleteExpected);
+      session.selectedRequestId = null;
+      session.deleteExpected = null;
+      session.confirmingDelete = false;
+      return interaction.editReply({ components: [await buildRequestManagementView(client, session, `Deleted the request from ${deleted.displayName || deleted.username || 'the selected user'}.`)], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } });
+    } catch (caught) {
+      session.confirmingDelete = false;
+      session.deleteExpected = null;
+      client.logger.warn('Could not delete a Member Services request:', caught);
+      return interaction.editReply({ components: [await buildRequestManagementView(client, session, caught.message)], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } });
+    }
+  }
+
+  return interaction.reply(v2Reply(container('Manage Requests', 'This request management action is no longer valid.', 0xed4245), true));
 }
 
 async function postSellRequest(client, interaction, request, team) {
@@ -210,6 +484,11 @@ async function submitSellRequest(client, interaction, token) {
   }
 }
 
+async function finalizeManagedRequestEdit(client, interaction, parts) {
+  if (!interaction.inGuild?.()) return interaction.reply(v2Reply(container('Edit Request', 'This service is only available in the configured server.', 0xed4245), true));
+  return submitManagedRequestEdit(client, interaction, parts[2], parts[3]);
+}
+
 module.exports = {
   name: 'member',
   customId: 'member',
@@ -221,12 +500,18 @@ module.exports = {
     const parts = String(interaction.customId || '').split(':');
     const action = parts[1];
 
+    if (action === 'manage-edit-submit' && interaction.isModalSubmit()) {
+      return finalizeManagedRequestEdit(client, interaction, parts);
+    }
     if (action === 'sell-submit' && interaction.isModalSubmit()) {
       if (!interaction.inGuild?.()) return interaction.reply(v2Reply(container('Sell Request', 'This service is only available in the configured server.', 0xed4245), true));
       return submitSellRequest(client, interaction, parts[2]);
     }
     if (!interaction.inGuild?.()) {
       return interaction.reply(v2Reply(container('Member Services', 'This service is only available in the configured server.', 0xed4245), true));
+    }
+    if (action?.startsWith('manage-') && action !== 'manage-requests') {
+      return manageMemberRequest(client, interaction, parts);
     }
     let validPanel = false;
     try { validPanel = await isMemberPanelMessage(interaction, client); } catch (error) {
@@ -237,6 +522,7 @@ module.exports = {
     }
 
     if (action === 'raid' && interaction.isButton()) return beginRaid(client, interaction);
+    if (action === 'manage-requests' && interaction.isButton()) return openMemberRequestManager(client, interaction);
     if (action === 'sell' && interaction.isButton()) {
       const token = randomUUID().replace(/-/g, '');
       for (const [key, value] of activeSellForms) if (value.expiresAt <= Date.now()) activeSellForms.delete(key);

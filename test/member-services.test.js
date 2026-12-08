@@ -2,17 +2,22 @@
 
 const {
   createSellRequest,
+  deleteSellRequest,
   deliverDmQueue,
   finalizeSellRequests,
+  getMemberRequestManagementSessions,
   getPendingPanelSessions,
   getSellModalContexts,
   getState,
   prioritizeRequests,
+  rejectSellRequests,
   reserveRaidCooldown,
+  sellRequestSnapshot,
+  updateSellRequest,
 } = require('../src/core/memberServices');
 const { memberServicesPanel, sellReviewPanel } = require('../src/core/memberServicesViews');
 const sellComponent = require('../src/ComponentsAction/public/sell');
-const { WebhookClient } = require('discord.js');
+const { MessageFlags, WebhookClient } = require('discord.js');
 
 function fakeClient() {
   const rows = new Map();
@@ -113,6 +118,79 @@ describe('Member Services selling priority and persistence', () => {
     expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1);
     expect(results.filter(result => result.status === 'rejected')).toHaveLength(1);
     expect((await getState(client)).sessions).toHaveLength(1);
+  });
+
+  it('edits a request in place while preserving its ID and relationships', async () => {
+    const client = fakeClient();
+    const requester = { id: '10000000000000002', username: 'Requester', globalName: 'Requester' };
+    const created = await createSellRequest(client, { user: requester, member: { displayName: 'Requester' } }, 500);
+    const updated = await updateSellRequest(client, created.request.id, '750', '10000000000000009', sellRequestSnapshot(created.request));
+    expect(updated).toMatchObject({
+      id: created.request.id,
+      userId: requester.id,
+      teamNumber: null,
+      amount: 750,
+      requestedAt: created.request.requestedAt,
+      updatedBy: '10000000000000009',
+    });
+  });
+
+  it('permanently deletes only the selected pending request and rejects stale snapshots', async () => {
+    const client = fakeClient();
+    const first = await createSellRequest(client, { user: client.user, member: client.member }, 200);
+    const second = await createSellRequest(client, {
+      user: { id: '10000000000000002', username: 'Second', globalName: 'Second' },
+      member: { displayName: 'Second' },
+    }, 300);
+    await expect(deleteSellRequest(client, first.request.id, { ...sellRequestSnapshot(first.request), amount: 999 }))
+      .rejects.toThrow(/changed before deletion/);
+    await deleteSellRequest(client, first.request.id, sellRequestSnapshot(first.request));
+    expect((await getState(client)).pending.map(request => request.id)).toEqual([second.request.id]);
+    await expect(deleteSellRequest(client, first.request.id)).rejects.toThrow(/no longer pending/);
+  });
+
+  it('rejects pending requests atomically and prevents accepting or rejecting them twice', async () => {
+    const client = fakeClient();
+    const first = await createSellRequest(client, { user: client.user, member: client.member }, 200);
+    const second = await createSellRequest(client, {
+      user: { id: '10000000000000002', username: 'Second', globalName: 'Second' },
+      member: { displayName: 'Second' },
+    }, 300);
+    const rejected = await rejectSellRequests(client, [first.request.id, second.request.id, first.request.id], '10000000000000009');
+    expect(rejected.map(request => request.id)).toEqual([first.request.id, second.request.id]);
+    expect(rejected.every(request => request.status === 'rejected')).toBe(true);
+    expect((await getState(client)).pending).toHaveLength(0);
+    expect((await getState(client)).rejected).toHaveLength(2);
+    await expect(rejectSellRequests(client, [first.request.id], '10000000000000009')).rejects.toThrow(/no longer pending/);
+    await expect(finalizeSellRequests(client, [first.request.id], '20:30', '10000000000000009')).rejects.toThrow(/no longer pending/);
+  });
+
+  it('does not reject an accepted request and keeps acceptance state intact', async () => {
+    const client = fakeClient();
+    const { request } = await createSellRequest(client, { user: client.user, member: client.member }, 200);
+    const accepted = await finalizeSellRequests(client, [request.id], '20:30', '10000000000000009');
+    await expect(rejectSellRequests(client, [request.id], '10000000000000009')).rejects.toThrow(/no longer pending/);
+    expect((await getState(client)).sessions[0].requests[0].status).toBe('accepted');
+    expect(accepted.requests[0].id).toBe(request.id);
+  });
+
+  it('uses the asynchronous shared database resolver for Mongo-compatible rejection writes', async () => {
+    const rows = new Map();
+    const table = {
+      cacheService: { delete() {} },
+      async get(key) { return rows.get(key) || null; },
+      async set(key, value) { rows.set(key, structuredClone(value)); return true; },
+      async all() { return []; },
+    };
+    const driver = { constructor: { name: 'MongoDBDriver' }, db: { collection: () => ({ createIndex: async () => {} }) } };
+    const client = { db: { driver, options: {}, async table() { return table; } } };
+    await client.db.table('selling').then(table => table.set('state', {
+      pending: [{ id: 'mongo-request', userId: '10000000000000002', amount: 75, status: 'pending', requestedAt: new Date().toISOString() }],
+      sessions: [],
+    }));
+    const rejected = await rejectSellRequests(client, ['mongo-request'], '10000000000000009');
+    expect(rejected[0].status).toBe('rejected');
+    expect((await getState(client)).rejected).toHaveLength(1);
   });
 
   it('finalizes the modal selection without depending on the original webhook token', async () => {
@@ -255,7 +333,7 @@ describe('Member Services Components V2 views', () => {
     expect(sections[0].accessory.label).toBe('Selected');
     expect(sections[0].accessory.custom_id).toBe('sell:toggle:request-0');
     expect(actionRows).toHaveLength(1);
-    expect(actionRows[0].components.map(component => component.label)).toEqual(['Previous', 'Next', 'Send']);
+    expect(actionRows[0].components.map(component => component.label)).toEqual(['Previous', 'Next', 'Send', 'Reject Selected']);
     expect(review.components.find(component => component.type === 10 && component.content.includes('pending requests')).content).toContain('**1** selected');
     for (const count of [0, 5, 6, 10]) {
       const pageCount = Math.max(1, Math.ceil(count / 5));
@@ -275,6 +353,122 @@ describe('Member Services Components V2 views', () => {
         expect(new Set(ids).size).toBe(ids.length);
       }
     }
+  });
+});
+
+describe('selling request rejection workflow', () => {
+  it('requires confirmation, rejects multiple pending requests, and continues after a DM failure', async () => {
+    const client = fakeClient();
+    const first = await createSellRequest(client, {
+      user: { id: '10000000000000002', username: 'First', globalName: 'First' },
+      member: { displayName: 'First' },
+    }, 500);
+    const second = await createSellRequest(client, {
+      user: { id: '10000000000000003', username: 'Second', globalName: 'Second' },
+      member: { displayName: 'Second' },
+    }, 750);
+    const panelMessageId = '777777777777777777';
+    const session = {
+      id: 'reject-test-session',
+      messageId: panelMessageId,
+      guildId: '666666666666666666',
+      channelId: '555555555555555555',
+      ownerId: client.user.id,
+      selections: new Set([first.request.id, second.request.id]),
+      page: 0,
+      expiresAt: Date.now() + 60_000,
+    };
+    const sessions = getPendingPanelSessions();
+    sessions.clear();
+    sessions.set(panelMessageId, session);
+    const sent = [];
+    client.users = {
+      async fetch(id) {
+        return {
+          bot: false,
+          async send(payload) {
+            if (id === first.request.userId) throw Object.assign(new Error('DMs are closed'), { code: 50007 });
+            sent.push({ id, payload });
+          },
+        };
+      },
+    };
+    const interaction = customId => {
+      const recorded = {};
+      return {
+        recorded,
+        value: {
+          customId,
+          user: client.user,
+          member: { roles: { cache: { has: id => id === client.config.TEAM_ADMIN_ROLE_ID } } },
+          message: { id: panelMessageId, author: { id: client.user.id } },
+          guildId: session.guildId,
+          channelId: session.channelId,
+          inGuild: () => true,
+          isButton: () => true,
+          isModalSubmit: () => false,
+          async reply(payload) { recorded.reply = payload; },
+          async update(payload) { recorded.update = payload; },
+          async deferUpdate() { recorded.deferredUpdate = true; },
+          async editReply(payload) { recorded.editReply = payload; },
+        },
+      };
+    };
+
+    const start = interaction('sell:reject-selected');
+    await sellComponent.action(client, start.value);
+    expect(start.recorded.update.components[0].toJSON().components[0].content).toContain('Confirm Rejection');
+    expect((await getState(client)).pending).toHaveLength(2);
+
+    const confirm = interaction('sell:reject-confirm');
+    await sellComponent.action(client, confirm.value);
+    const state = await getState(client);
+    expect(state.pending).toHaveLength(0);
+    expect(state.rejected.map(request => request.status)).toEqual(['rejected', 'rejected']);
+    expect(sent).toHaveLength(1);
+    expect(sent[0].payload.content).toBe('Your sell request has been rejected.');
+    const summary = confirm.recorded.editReply.components[0].toJSON().components.map(component => component.content || '').join('\n');
+    expect(summary).toContain('Rejected **2** request(s)');
+    expect(summary).toContain('Notifications sent: **1**; failed: **1**');
+    expect(sessions.has(panelMessageId)).toBe(true);
+  });
+
+  it('does not reject requests without an administrator role or after cancellation', async () => {
+    const client = fakeClient();
+    const { request } = await createSellRequest(client, { user: client.user, member: client.member }, 500);
+    const panelMessageId = '777777777777777778';
+    const sessions = getPendingPanelSessions();
+    sessions.clear();
+    sessions.set(panelMessageId, {
+      id: 'reject-cancel-session', messageId: panelMessageId, guildId: '666666666666666666',
+      channelId: '555555555555555555', ownerId: client.user.id, selections: new Set([request.id]),
+      page: 0, expiresAt: Date.now() + 60_000,
+    });
+    const makeInteraction = (customId, authorized = true) => ({
+      customId,
+      user: client.user,
+      member: { roles: { cache: { has: id => authorized && id === client.config.TEAM_ADMIN_ROLE_ID } } },
+      message: { id: panelMessageId, author: { id: client.user.id } },
+      guildId: '666666666666666666',
+      channelId: '555555555555555555',
+      inGuild: () => true,
+      isButton: () => true,
+      isModalSubmit: () => false,
+      async reply(payload) { this.replyPayload = payload; },
+      async update(payload) { this.updatedPayload = payload; },
+      async deferUpdate() { this.deferred = true; },
+      async editReply(payload) { this.updatedPayload = payload; },
+    });
+    const unauthorized = makeInteraction('sell:reject-selected', false);
+    await sellComponent.action(client, unauthorized);
+    expect(unauthorized.replyPayload.flags & MessageFlags.Ephemeral).toBeTruthy();
+
+    const open = makeInteraction('sell:reject-selected');
+    await sellComponent.action(client, open);
+    const cancel = makeInteraction('sell:reject-cancel');
+    await sellComponent.action(client, cancel);
+    expect((await getState(client)).pending).toHaveLength(1);
+    expect((await getState(client)).rejected || []).toHaveLength(0);
   });
 });
 

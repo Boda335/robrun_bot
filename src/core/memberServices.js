@@ -13,10 +13,12 @@ async function getState(client) {
   table.cacheService?.delete('state');
   const state = await table.get('state');
   if (!state || typeof state !== 'object') return { pending: [], sessions: [] };
-  return {
+  const normalized = {
     pending: Array.isArray(state.pending) ? state.pending : [],
     sessions: Array.isArray(state.sessions) ? state.sessions : [],
   };
+  if (Array.isArray(state.rejected)) normalized.rejected = state.rejected;
+  return normalized;
 }
 
 async function saveState(client, state) {
@@ -42,6 +44,16 @@ function getPendingPanelSession(sessionId) {
 function getSellModalContexts() {
   if (!globalThis.__memberServicesSellContexts) globalThis.__memberServicesSellContexts = new Map();
   return globalThis.__memberServicesSellContexts;
+}
+
+function getMemberRequestManagementSessions() {
+  if (!globalThis.__memberServicesRequestManagementSessions) globalThis.__memberServicesRequestManagementSessions = new Map();
+  return globalThis.__memberServicesRequestManagementSessions;
+}
+
+function getPendingRequestEditContexts() {
+  if (!globalThis.__memberServicesRequestEditContexts) globalThis.__memberServicesRequestEditContexts = new Map();
+  return globalThis.__memberServicesRequestEditContexts;
 }
 
 async function saveMemberPanel(client, guildId, channelId, messageId) {
@@ -117,9 +129,28 @@ function prioritizeRequests(requests, teams) {
   return { requests: sorted, ranks: users };
 }
 
+function sellRequestSnapshot(request) {
+  return {
+    id: String(request.id),
+    userId: String(request.userId),
+    username: request.username || null,
+    displayName: request.displayName || null,
+    teamNumber: request.teamNumber ?? null,
+    amount: Number(request.amount),
+    status: request.status || 'pending',
+    requestedAt: request.requestedAt || null,
+    updatedAt: request.updatedAt || null,
+    updatedBy: request.updatedBy || null,
+  };
+}
+
+function requestChangedSinceSnapshot(request, snapshot) {
+  return JSON.stringify(sellRequestSnapshot(request)) !== JSON.stringify(snapshot);
+}
+
 async function prioritizedPendingRequests(client) {
   const [state, teams] = await Promise.all([getState(client), listTeams(client)]);
-  const { requests, ranks } = prioritizeRequests(state.pending, teams);
+  const { requests, ranks } = prioritizeRequests(state.pending.filter(request => (request.status || 'pending') === 'pending'), teams);
   return { requests, ranks, teams };
 }
 
@@ -136,7 +167,7 @@ async function createSellRequest(client, interaction, amount) {
   }
   return withTeamWriteLock(client, async () => {
     const state = await getState(client);
-    if (state.pending.some(request => request.userId === interaction.user.id)) {
+    if (state.pending.some(request => request.userId === interaction.user.id && (request.status || 'pending') === 'pending')) {
       throw new Error('You already have a pending selling request. Wait for an administrator to review it.');
     }
     const team = await findUserTeam(client, interaction.user.id);
@@ -153,6 +184,59 @@ async function createSellRequest(client, interaction, amount) {
     state.pending.push(request);
     await saveState(client, state);
     return { request, team };
+  });
+}
+
+async function updateSellRequest(client, requestId, amount, administratorId, expected = null) {
+  const numericAmount = parseAmount(amount);
+  if (!Number.isFinite(numericAmount) || numericAmount <= 0 || numericAmount > Number.MAX_SAFE_INTEGER) {
+    throw new Error('Enter a valid amount greater than zero.');
+  }
+  return withTeamWriteLock(client, async () => {
+    const state = await getState(client);
+    const index = state.pending.findIndex(request => request.id === String(requestId) && (request.status || 'pending') === 'pending');
+    if (index < 0) throw new Error('This request is no longer pending. Refresh the request list.');
+    const current = state.pending[index];
+    if (expected && requestChangedSinceSnapshot(current, expected)) {
+      throw new Error('This request changed while you were editing it. Refresh the request list and try again.');
+    }
+    const updated = { ...current, amount: numericAmount, updatedAt: new Date().toISOString(), updatedBy: String(administratorId) };
+    state.pending[index] = updated;
+    await saveState(client, state);
+    return updated;
+  });
+}
+
+async function deleteSellRequest(client, requestId, expected = null) {
+  return withTeamWriteLock(client, async () => {
+    const state = await getState(client);
+    const index = state.pending.findIndex(request => request.id === String(requestId) && (request.status || 'pending') === 'pending');
+    if (index < 0) throw new Error('This request is no longer pending. Refresh the request list.');
+    const current = state.pending[index];
+    if (expected && requestChangedSinceSnapshot(current, expected)) {
+      throw new Error('This request changed before deletion. Refresh the request list and confirm again.');
+    }
+    const [deleted] = state.pending.splice(index, 1);
+    await saveState(client, state);
+    return deleted;
+  });
+}
+
+async function rejectSellRequests(client, requestIds, administratorId) {
+  if (!Array.isArray(requestIds) || requestIds.length === 0) throw new Error('Select at least one pending request to reject.');
+  const uniqueIds = [...new Set(requestIds.map(String))];
+  return withTeamWriteLock(client, async () => {
+    const state = await getState(client);
+    const selected = state.pending.filter(request => uniqueIds.includes(request.id) && (request.status || 'pending') === 'pending');
+    if (selected.length !== uniqueIds.length) throw new Error('One or more selected requests are no longer pending. Refresh the panel and try again.');
+    const rejectedAt = new Date().toISOString();
+    const rejectedIds = new Set(uniqueIds);
+    const rejected = selected.map(request => ({ ...request, status: 'rejected', rejectedAt, rejectedBy: String(administratorId) }));
+    state.pending = state.pending.filter(request => !rejectedIds.has(request.id));
+    state.rejected = Array.isArray(state.rejected) ? state.rejected : [];
+    state.rejected.push(...rejected);
+    await saveState(client, state);
+    return rejected;
   });
 }
 
@@ -235,6 +319,7 @@ async function deliverDmQueue(client, userIds, makePayload, label) {
 
 module.exports = {
   createSellRequest,
+  deleteSellRequest,
   deliverDmQueue,
   finalizeSellRequests,
   findUserTeam,
@@ -242,14 +327,19 @@ module.exports = {
   getPendingPanelSessions,
   getPendingPanelSession,
   getSellModalContexts,
+  getMemberRequestManagementSessions,
+  getPendingRequestEditContexts,
   getTable,
   getState,
   isMemberPanelMessage,
   prioritizeRequests,
   prioritizedPendingRequests,
+  rejectSellRequests,
   readHouseScreenshot,
   reserveRaidCooldown,
   saveMemberPanel,
   saveState,
+  sellRequestSnapshot,
+  updateSellRequest,
   teamRanks,
 };
