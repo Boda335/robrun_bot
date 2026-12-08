@@ -9,6 +9,7 @@ const {
 } = require('discord.js');
 const { ROOT_DIR } = require('../src/core/paths');
 const { removeScreenshot } = require('../src/core/houseRegistration');
+const editHouse = require('../src/ComponentsAction/public/house_edit');
 const editSubmit = require('../src/ComponentsAction/public/house_edit_submit');
 const removeScreenshotHandler = require('../src/ComponentsAction/public/house_remove_screenshot');
 
@@ -83,6 +84,32 @@ function house(ownerId, screenshot = null) {
 }
 
 const ownerId = () => `house-edit-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+describe('house_edit modal', () => {
+  it.each([null, 'data/house-screenshots/existing.png'])(
+    'serializes prefilled fields and optional upload when screenshot is %s',
+    async screenshot => {
+      const id = ownerId();
+      const db = makeClient(id, house(id, screenshot));
+      let modalPayload;
+
+      await editHouse.action(db.client, {
+        user: { id },
+        async showModal(modal) { modalPayload = modal.toJSON(); },
+        async reply() {},
+      });
+
+      const labels = modalPayload.components;
+      expect(labels.slice(0, 4).map(label => label.component.value)).toEqual([
+        'North', 'Pine', '12', '4, 5',
+      ]);
+      expect(labels[4].component.type).toBe(ComponentType.FileUpload);
+      expect(labels[4].component.required).toBe(false);
+      expect(labels[4].description.length).toBeLessThanOrEqual(100);
+      if (screenshot) expect(labels[4].description).toContain('Current image saved');
+    }
+  );
+});
 
 describe('house_edit_submit', () => {
   it('edits text fields only and emits a flagged Components V2 response', async () => {

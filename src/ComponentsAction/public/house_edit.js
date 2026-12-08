@@ -39,8 +39,8 @@ module.exports = {
       }
 
       const screenshotDescription = house.screenshot
-        ? 'ارفع صورة بديلة أو اترك الحقل فارغًا للاحتفاظ بالصورة الحالية | Upload a replacement image or leave this field empty to keep the current image.'
-        : 'اختياري. ارفع صورة PNG أو JPG أو GIF أو WebP (بحد أقصى 8 ميجابايت) | Optional. Upload a PNG, JPG, GIF, or WebP image (up to 8 MB).';
+        ? 'الصورة الحالية محفوظة | Current image saved; upload a replacement or leave blank.'
+        : 'اختياري | Optional. Upload an image (PNG, JPG, GIF, or WebP; max 8 MB).';
 
       const modal = new ModalBuilder()
         .setCustomId('house_edit_submit')
