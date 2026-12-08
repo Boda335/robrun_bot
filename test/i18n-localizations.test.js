@@ -12,4 +12,12 @@ describe('Discord command localization keys', () => {
     expect(localizations.en).toBeUndefined();
     for (const locale of Object.keys(localizations)) expect(Object.values(Locale)).toContain(locale);
   });
+
+  it('resolves a user language instance and falls back to the default language', async () => {
+    const i18n = new I18nManager('ar');
+
+    expect((await i18n.getForUser('unknown-user')).getLang()).toBe('ar');
+    i18n.userLanguages.set('preferred-user', 'fr');
+    expect((await i18n.getForUser('preferred-user')).getLang()).toBe('fr');
+  });
 });

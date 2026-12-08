@@ -149,6 +149,10 @@ class I18nManager {
     return this.cache.get(safeLang);
   }
 
+  async getForUser(userId) {
+    return this.get(this.getUserLanguage(userId));
+  }
+
 
 }
 
