@@ -101,6 +101,7 @@ describe('critical slash command panels', () => {
     const panel = calls[2][1].components[0].toJSON();
     expect(panel.type).toBe(17);
     expect(panel.components.some(component => component.type === 1 && component.components.some(button => button.custom_id === 'house_register'))).toBe(true);
+    expect(panel.components.some(component => component.type === 1 && component.components.some(button => button.custom_id === 'house_delete' && button.label === 'حذف منزل | Delete House'))).toBe(true);
   });
 
   it('/team leaderboard fetches teams, sorts by XP, and sends a V2 panel', async () => {

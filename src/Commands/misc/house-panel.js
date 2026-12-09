@@ -47,6 +47,10 @@ module.exports = {
         new ButtonBuilder()
           .setCustomId('house_edit')
           .setLabel('تعديل البيانات | Edit Information')
+          .setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder()
+          .setCustomId('house_delete')
+          .setLabel('حذف منزل | Delete House')
           .setStyle(ButtonStyle.Secondary)
       ));
       trace('panel construction completed');

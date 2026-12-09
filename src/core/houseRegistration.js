@@ -105,6 +105,33 @@ function isMissingMessage(error) {
   return error?.code === 10008 || error?.code === 10003;
 }
 
+async function cleanupDeletedHouseMessage(client, house) {
+  const ref = house?.messageRef;
+  if (!ref?.channelId || !ref?.messageId) return { deleted: false, skipped: true };
+  try {
+    const channel = await client.channels.fetch(ref.channelId);
+    if (!channel?.messages?.fetch) {
+      client.logger?.warn?.(`House information message cleanup skipped for owner ${house.ownerId}: channel is unavailable.`);
+      return { deleted: false, failed: true };
+    }
+    if (ref.guildId && channel.guildId !== ref.guildId) {
+      client.logger?.warn?.(`House information message cleanup skipped for owner ${house.ownerId}: channel is not in the recorded server.`);
+      return { deleted: false, failed: true };
+    }
+    const message = await channel.messages.fetch(ref.messageId);
+    if (message.author?.id !== client.user?.id) {
+      client.logger?.warn?.(`House information message cleanup skipped for owner ${house.ownerId}: message is not bot-owned.`);
+      return { deleted: false, failed: true };
+    }
+    await message.delete();
+    return { deleted: true };
+  } catch (error) {
+    if (isMissingMessage(error)) return { deleted: false, skipped: true };
+    client.logger?.warn?.(`House record was deleted, but its public information message could not be removed (owner=${house.ownerId}):`, error);
+    return { deleted: false, failed: true };
+  }
+}
+
 async function resolveHouseChannel(client, house, interaction = null) {
   const channelId = String(client.config?.HOUSE_INFO_CHANNEL_ID || client.config?.HOUSE_NOTIFICATION_CHANNEL_ID || '').trim();
   if (!/^\d{15,25}$/.test(channelId)) throw new Error('HOUSE_INFO_CHANNEL_ID or HOUSE_NOTIFICATION_CHANNEL_ID is not configured.');
@@ -274,6 +301,7 @@ function acquireHouseLock(ownerId) {
 module.exports = {
   MAX_SCREENSHOT_SIZE,
   acquireHouseLock,
+  cleanupDeletedHouseMessage,
   downloadScreenshot,
   houseMessageView,
   publishHouseInformationMessage,
